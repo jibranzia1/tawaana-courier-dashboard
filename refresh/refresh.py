@@ -28,6 +28,7 @@ NOW = dt.datetime.now(PKT)
 FINAL = {"delivered", "returned", "cancelled"}
 PX = "https://api.postex.pk/services/integration/api/order/"
 API_VER = "2025-10"
+PX_OK = []  # set when PostEx answers any call with 200, so an empty account is not reported as PostEx being down
 
 
 # ------------------------------------------------------------------ helpers
@@ -173,6 +174,7 @@ def px_get(path, token, params=None):
         if r.status_code == 429 or r.status_code >= 500:
             continue
         r.raise_for_status()
+        PX_OK.append(1)
         return r.json()
     return None
 
@@ -443,7 +445,7 @@ def main():
             cities = [dict(city=norm_city(x["city"]), delivery=x["service"]) for x in json.load(open(os.path.join(HERE, "coverage.json")))]
         orders0 = order_rows(raw)
         cache, listed = postex_all(tok, [o["tracking"] for o in orders0 if o["tracking"]], cache, CFG["since"])
-        live = {"shopify": True, "postex": bool(cache)}
+        live = {"shopify": True, "postex": bool(PX_OK) or bool(cache)}
     orders = order_rows(raw)
     parcels, actions, mism = build(orders, cache, listed, cities)
     P = payload(orders, parcels, actions, mism, cities, live)
