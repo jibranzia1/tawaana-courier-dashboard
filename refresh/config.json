@@ -1,0 +1,13 @@
+{
+  "shop": "tawaanakitchen.myshopify.com",
+  "since": "2026-10-01",
+  "near_cities": ["GUJRANWALA", "LAHORE", "SIALKOT", "SHEIKHUPURA", "WAZIRABAD", "KAMOKE", "GUJRAT"],
+  "promise_days_near": 2,
+  "promise_days_far": 4,
+  "unbooked_hours": 24,
+  "pickup_hours": 24,
+  "stuck_days": 3,
+  "cod_settle_days": 7,
+  "weight_tolerance_kg": 0.5,
+  "pickup_cutoff": "15:00"
+}

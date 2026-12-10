@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#121314">
+<meta name="description" content="Tawaana orders and PostEx parcels: what needs action, delivery speed, returns, costs and COD payouts.">
+<title>Tawaana courier dashboard</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom
+ * paper: #121314 (Tawaana store dark) · accent: #c98552 (logo copper) · display: system sans · body: system sans
+ * nav: top bar with tabs · signature: the To do queue · states: loading, empty, error, full
+ * axes: dark/system/copper · posture: operate · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, a system face; kept it, the store's own dark and copper carry the brand */
+:root {
+  --bg: #121314;
+  --surface: #191a1c;
+  --surface-2: #212225;
+  --line: #2d2f32;
+  --line-2: #3a3c40;
+  --text: #ecebe7;
+  --muted: #a6a49f;
+  --faint: #7d7b77;
+  --accent: #c98552;
+  --accent-ink: #1a1009;
+  --accent-soft: rgba(201, 133, 82, 0.14);
+  --accent-hover: #d4925f;
+  --top-bg: rgba(18, 19, 20, 0.94);
+  --bad-line: rgba(217, 112, 95, 0.5);
+  --warn-line: rgba(216, 166, 72, 0.5);
+  --ok-line: rgba(120, 180, 143, 0.5);
+  --ok: #78b48f;
+  --warn: #d8a648;
+  --bad: #d9705f;
+  --k0: #78b48f; --k1: #a5c08a; --k2: #d8c06a; --k3: #d8a648; --k4: #d98a55; --k5: #d9705f;
+  --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --r-s: 6px; --r-m: 10px;
+  --dur-micro: 120ms; --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --step-0: 0.875rem; --step-1: 1rem; --step-2: 1.125rem; --step-3: 1.35rem; --step-4: 1.75rem;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 var(--step-1)/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+::selection { background: var(--accent); color: var(--accent-ink); }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button, input, select { font: inherit; color: inherit; }
+.num, td.n, .fig b { font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; min-width: 0; }
+h2 { font-size: var(--step-3); }
+h3 { font-size: var(--step-1); }
+p { margin: 0; }
+.note { color: var(--muted); font-size: var(--step-0); max-width: 72ch; }
+::-webkit-scrollbar { height: 10px; width: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: var(--r-s);
+  border: 1px solid var(--line-2); background: var(--surface-2); cursor: pointer; white-space: nowrap;
+  transition: transform var(--dur-micro) var(--ease-out), background-color var(--dur-short) ease, border-color var(--dur-short) ease; }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { background: var(--surface); border-color: var(--line); color: var(--faint); cursor: progress; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn-quiet { background: transparent; border-color: transparent; color: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { border-color: var(--faint); }
+  .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn-quiet:hover { color: var(--text); border-color: var(--line-2); }
+}
+
+/* lock */
+.lock { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.lock form { width: min(380px, 100%); display: grid; gap: 16px; }
+.lock .mark { font-size: var(--step-4); font-weight: 700; letter-spacing: -0.01em; }
+.lock .mark span { color: var(--accent); font-weight: 400; }
+.field { display: grid; gap: 8px; }
+.field label { font-size: var(--step-0); color: var(--muted); }
+.input { min-height: 44px; padding: 0 12px; border-radius: var(--r-s); border: 1px solid var(--line-2); background: var(--surface); }
+.input[aria-invalid="true"] { border-color: var(--bad); }
+.check { display: flex; gap: 8px; align-items: center; font-size: var(--step-0); color: var(--muted); }
+.check input { accent-color: var(--accent); width: 18px; height: 18px; }
+.err { color: var(--bad); font-size: var(--step-0); min-height: 1.4em; }
+
+/* app shell */
+.top { position: sticky; top: 0; z-index: 10; background: var(--top-bg); border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 16px; min-height: 60px; }
+.brand { font-weight: 700; font-size: var(--step-2); white-space: nowrap; }
+.brand span { color: var(--accent); font-weight: 400; }
+.asof { color: var(--muted); font-size: var(--step-0); }
+.bar .btn { margin-left: auto; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { min-height: 36px; padding: 0 12px; border-radius: var(--r-s); border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--dur-short) ease, color var(--dur-short) ease; }
+.tab[aria-selected="true"] { background: var(--surface-2); color: var(--text); border-color: var(--line-2); }
+@media (hover: hover) and (pointer: fine) { .tab:hover { color: var(--text); } }
+.count { display: inline-block; min-width: 20px; margin-left: 8px; padding: 0 8px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-size: 0.75rem; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.count:empty { display: none; }
+
+.tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin: 24px 0 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--r-s); overflow: hidden; }
+.seg button { min-height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--muted); cursor: pointer; transition: background-color var(--dur-short) ease, color var(--dur-short) ease; }
+.seg button + button { border-left: 1px solid var(--line-2); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
+
+main { padding-bottom: 64px; }
+.panel { display: grid; gap: 32px; margin-top: 16px; }
+.sec { display: grid; gap: 12px; }
+.sec-head { display: grid; gap: 4px; }
+
+/* figures */
+.figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+.fig { background: var(--surface); padding: 16px; display: grid; gap: 4px; align-content: start; }
+.fig b { font-size: var(--step-4); font-weight: 600; line-height: 1.1; }
+.fig span { color: var(--muted); font-size: var(--step-0); }
+
+/* to-do queue */
+.queue { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 45%), 1fr)); gap: 8px; margin-top: 24px; }
+.qbtn { display: grid; gap: 2px; text-align: left; padding: 16px; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--surface); cursor: pointer;
+  transition: transform var(--dur-micro) var(--ease-out), border-color var(--dur-short) ease; }
+.qbtn:active { transform: scale(0.98); }
+.qbtn b { font-size: var(--step-4); font-weight: 600; font-variant-numeric: tabular-nums; }
+.qbtn.has b { color: var(--accent); }
+.qbtn span { color: var(--muted); font-size: var(--step-0); }
+@media (hover: hover) and (pointer: fine) { .qbtn:hover { border-color: var(--line-2); } }
+.clear { padding: 16px; border: 1px dashed var(--line-2); border-radius: var(--r-m); color: var(--muted); font-size: var(--step-0); }
+
+/* tables */
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; font-size: var(--step-0); }
+th, td { padding: 12px; text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; white-space: nowrap; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+tbody tr + tr td { border-top: 1px solid var(--line); }
+td.n, th.n { text-align: right; white-space: nowrap; }
+td .sub { display: block; color: var(--faint); font-size: 0.8125rem; }
+td.mono { font-family: var(--mono); font-size: 0.8125rem; white-space: nowrap; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 0.75rem; border: 1px solid var(--line-2); color: var(--muted); white-space: nowrap; }
+.tag.bad { color: var(--bad); border-color: var(--bad-line); }
+.tag.warn { color: var(--warn); border-color: var(--warn-line); }
+.tag.ok { color: var(--ok); border-color: var(--ok-line); }
+.more { justify-self: start; }
+
+/* bars */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+@media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.block { border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); color: var(--text); padding: 16px; display: grid; gap: 12px; align-content: start; }
+.dist { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--surface-2); }
+.dist i { display: block; height: 100%; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.8125rem; color: var(--muted); }
+.keys i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: -1px; }
+.hbars { display: grid; gap: 8px; }
+.hbar { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) 4.5rem; gap: 12px; align-items: center; font-size: var(--step-0); }
+.hbar .track { height: 10px; }
+.hbar .fill { height: 100%; background: var(--accent); border-radius: 5px; transform-origin: left; }
+.hbar .v { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hbar .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+svg.chart { width: 100%; height: 180px; display: block; }
+svg.chart text { fill: var(--faint); font-size: 11px; font-family: var(--font); }
+svg.chart .b { fill: var(--accent); }
+svg.chart .b2 { fill: var(--line-2); }
+svg.chart .ax { stroke: var(--line); }
+
+/* skeleton */
+.skel { display: grid; gap: 12px; margin-top: 24px; }
+.skel i { display: block; height: 72px; border-radius: var(--r-m); background: var(--surface); }
+.skel i:nth-child(2) { height: 220px; }
+@media (prefers-reduced-motion: no-preference) {
+  .skel i { animation: pulse 1.2s ease-in-out infinite alternate; }
+  @keyframes pulse { to { opacity: 0.55; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .qbtn, .tab, .seg button { transition: none; }
+  .btn:active, .qbtn:active { transform: none; }
+}
+@media (max-width: 640px) {
+  .wrap { padding: 0 16px; }
+  .asof { display: none; }
+  .hbar { grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) 3.5rem; }
+}
+</style>
+</head>
+<body>
+<noscript><p class="wrap note" style="padding-top:24px">This dashboard needs JavaScript to open its encrypted data.</p></noscript>
+
+<section class="lock" id="lock" aria-labelledby="lock-title">
+  <form id="unlock" novalidate>
+    <h1 class="mark" id="lock-title">Tawaana <span>courier</span></h1>
+    <p class="note">Orders and PostEx parcels, checked at 9 AM and 6 PM. Enter the dashboard password.</p>
+    <div class="field">
+      <label for="pw">Password</label>
+      <input class="input" id="pw" type="password" autocomplete="current-password" required aria-describedby="err">
+    </div>
+    <label class="check"><input type="checkbox" id="remember" checked> Remember on this device</label>
+    <button class="btn btn-primary" id="go" type="submit">Open the dashboard</button>
+    <p class="err" id="err" role="alert"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="wrap">
+      <div class="bar">
+        <div class="brand">Tawaana <span>courier</span></div>
+        <div class="asof" id="asof"></div>
+        <button class="btn btn-quiet" id="lockout" type="button">Lock</button>
+      </div>
+      <nav class="tabs" role="tablist" aria-label="Sections" id="tabs"></nav>
+    </div>
+  </header>
+  <main class="wrap" id="main">
+    <div class="skel" id="skel" aria-hidden="true"><i></i><i></i><i></i></div>
+  </main>
+</div>
+
+<script>
+/* Tawaana courier dashboard. The data file is encrypted; it opens in the browser with the password. */
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const KEY = 'tawaana-courier-pw';
+  const store = {
+    get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } },
+    set(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } },
+    del() { try { localStorage.removeItem(KEY); } catch (e) { /* private mode */ } },
+  };
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  async function decrypt(pw) {
+    let r;
+    try { r = await fetch('data.enc.json?t=' + Date.now(), { cache: 'no-store' }); } catch (e) { throw new Error('fetch'); }
+    if (!r.ok) throw new Error(r.status === 404 ? 'missing' : 'fetch');
+    const e = await r.json();
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(e.salt), iterations: e.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(e.iv) }, key, b64(e.ct)); } catch (err) { throw new Error('password'); }
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  let D = null;
+  async function unlock(pw, remember) {
+    const go = $('go');
+    go.disabled = true; go.textContent = 'Opening'; $('err').textContent = '';
+    try {
+      D = window.TAWAANA_PREVIEW || await decrypt(pw);
+      if (remember) store.set(pw); else store.del();
+      $('lock').hidden = true; $('app').hidden = false;
+      boot();
+    } catch (err) {
+      store.del();
+      $('pw').setAttribute('aria-invalid', 'true');
+      $('err').textContent = err.message === 'missing' ? 'No data yet. The first check runs at 9 AM or 6 PM, or when the refresh is started by hand.'
+        : err.message === 'fetch' ? 'The data file could not be loaded. Check the connection and try again.'
+        : 'That password did not open the dashboard.';
+      $('pw').focus();
+    } finally { go.disabled = false; go.textContent = 'Open the dashboard'; }
+  }
+  $('unlock').addEventListener('submit', (e) => { e.preventDefault(); const v = $('pw').value; if (v) unlock(v, $('remember').checked); else { $('err').textContent = 'Enter the password.'; $('pw').focus(); } });
+  $('pw').addEventListener('input', () => { $('pw').removeAttribute('aria-invalid'); $('err').textContent = ''; });
+  $('lockout').addEventListener('click', () => { store.del(); D = null; $('app').hidden = true; $('lock').hidden = false; $('pw').value = ''; $('pw').focus(); });
+
+  // ---------- helpers ----------
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const fInt = (v) => (v == null || isNaN(v)) ? '-' : Math.round(v).toLocaleString('en-PK');
+  const fRs = (v) => (v == null || isNaN(v)) ? '-' : 'Rs ' + Math.round(v).toLocaleString('en-PK');
+  const fPct = (v) => (v == null || isNaN(v)) ? '-' : Math.round(v * 100) + '%';
+  const fDay = (v) => (v == null || isNaN(v)) ? '-' : v.toFixed(1);
+  const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fD = (s) => { if (!s) return '-'; const d = new Date(s.slice(0, 10) + 'T00:00:00Z'); return d.getUTCDate() + ' ' + MON[d.getUTCMonth()] + (s.length > 10 ? ', ' + s.slice(11, 16) : ''); };
+  const sum = (a, f) => a.reduce((t, x) => t + (f(x) || 0), 0);
+  const STATUS = { delivered: ['Delivered', 'ok'], returned: ['Returned', 'bad'], returning: ['Returning', 'bad'], in_transit: ['In transit', ''], awaiting_pickup: ['Waiting for pickup', 'warn'], cancelled: ['Cancelled', ''], unknown: ['Not in PostEx', 'warn'] };
+  const tag = (st) => { const [t, c] = STATUS[st] || [st, '']; return el('span', 'tag ' + c, t); };
+  const DLAB = ['Same day', 'Next day', '2 days', '3 days', '4 days', '5 days or more'];
+
+  function table(cols, rows, opts = {}) {
+    const wrap = el('div', 'table-wrap'); const t = el('table'); const th = el('thead'); const tr = el('tr');
+    cols.forEach((c) => { const h = el('th', c.n ? 'n' : '', c.h); h.scope = 'col'; tr.append(h); });
+    th.append(tr); t.append(th);
+    const tb = el('tbody'); const lim = opts.limit || 50; let shown = 0;
+    const add = () => {
+      rows.slice(shown, shown + lim).forEach((r) => {
+        const row = el('tr');
+        cols.forEach((c) => {
+          const td = el('td', (c.n ? 'n' : '') + (c.mono ? ' mono' : ''));
+          const v = c.v(r);
+          if (v instanceof Node) td.append(v); else if (Array.isArray(v)) { td.append(v[0] instanceof Node ? v[0] : document.createTextNode(v[0] ?? '-')); if (v[1]) td.append(el('span', 'sub', v[1])); } else td.textContent = v ?? '-';
+          row.append(td);
+        });
+        tb.append(row);
+      });
+      shown += lim; more.hidden = shown >= rows.length; more.textContent = 'Show ' + Math.min(lim, rows.length - shown) + ' more';
+    };
+    const more = el('button', 'btn btn-quiet more'); more.type = 'button'; more.addEventListener('click', add);
+    t.append(tb); wrap.append(t); add();
+    const box = el('div', 'sec'); box.append(wrap, more);
+    return box;
+  }
+  function sec(title, note, ...kids) {
+    const s = el('section', 'sec'); const h = el('div', 'sec-head'); h.append(el('h2', null, title)); if (note) h.append(el('p', 'note', note)); s.append(h, ...kids); return s;
+  }
+  function empty(text) { return el('p', 'clear', text); }
+  function figs(items) { const g = el('div', 'figs'); items.forEach(([v, l]) => { const f = el('div', 'fig'); f.append(el('b', null, v), el('span', null, l)); g.append(f); }); return g; }
+  function hbars(items, fmt) {
+    const box = el('div', 'hbars'); const max = Math.max(1, ...items.map((x) => x[1]));
+    items.forEach(([lab, v, extra]) => { const r = el('div', 'hbar'); const t = el('div', 'track'); const f = el('div', 'fill'); f.style.transform = 'scaleX(' + (v / max) + ')'; t.append(f); r.append(el('span', 'lab', lab), t, el('span', 'v', extra || fmt(v))); box.append(r); });
+    return box;
+  }
+  function distBar(buckets) {
+    const tot = buckets.reduce((a, b) => a + b, 0) || 1; const d = el('div', 'dist'); d.setAttribute('role', 'img');
+    d.setAttribute('aria-label', buckets.map((b, i) => DLAB[i] + ' ' + Math.round(b / tot * 100) + '%').join(', '));
+    buckets.forEach((b, i) => { const s = el('i'); s.style.flexGrow = b; s.style.background = 'var(--k' + i + ')'; d.append(s); });
+    const k = el('div', 'keys'); buckets.forEach((b, i) => { const s = el('span'); const sw = el('i'); sw.style.background = 'var(--k' + i + ')'; s.append(sw, DLAB[i] + ' ' + Math.round(b / tot * 100) + '%'); k.append(s); });
+    const box = el('div'); box.style.display = 'grid'; box.style.gap = '10px'; box.append(d, k); return box;
+  }
+  function weekChart(series, label) {
+    // series: [{w:'YYYY-MM-DD', a:number, b:number}] a = main bar, b = ghost bar behind
+    const W = 640, H = 180, P = 24; const n = series.length || 1; const max = Math.max(1, ...series.map((s) => Math.max(s.a, s.b || 0)));
+    const bw = (W - P) / n;
+    const NS = 'http://www.w3.org/2000/svg'; const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('class', 'chart'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label);
+    const ax = document.createElementNS(NS, 'line'); ax.setAttribute('class', 'ax'); ax.setAttribute('x1', 0); ax.setAttribute('x2', W); ax.setAttribute('y1', H - P); ax.setAttribute('y2', H - P); svg.append(ax);
+    series.forEach((s, i) => {
+      const x = P / 2 + i * bw + bw * 0.15, w = bw * 0.7;
+      if (s.b) { const g = document.createElementNS(NS, 'rect'); g.setAttribute('class', 'b2'); const h = (H - P - 8) * s.b / max; g.setAttribute('x', x); g.setAttribute('width', w); g.setAttribute('y', H - P - h); g.setAttribute('height', h); g.setAttribute('rx', 2); svg.append(g); }
+      const r = document.createElementNS(NS, 'rect'); r.setAttribute('class', 'b'); const h = (H - P - 8) * s.a / max; r.setAttribute('x', x); r.setAttribute('width', w); r.setAttribute('y', H - P - h); r.setAttribute('height', h); r.setAttribute('rx', 2);
+      const ttl = document.createElementNS(NS, 'title'); ttl.textContent = 'Week of ' + fD(s.w) + ': ' + s.a + (s.b != null ? ' of ' + s.b : ''); r.append(ttl); svg.append(r);
+      if (n <= 14 || i % Math.ceil(n / 10) === 0) { const t = document.createElementNS(NS, 'text'); t.setAttribute('x', x + w / 2); t.setAttribute('y', H - 6); t.setAttribute('text-anchor', 'middle'); t.textContent = fD(s.w); svg.append(t); }
+    });
+    return svg;
+  }
+  const monday = (s) => { const d = new Date(s.slice(0, 10) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+  function csv(name, cols, rows) {
+    const esc = (v) => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const txt = [cols.map((c) => esc(c.h)).join(',')].concat(rows.map((r) => cols.map((c) => { const v = c.csv ? c.csv(r) : c.v(r); return esc(Array.isArray(v) ? v.filter(Boolean).join(' / ') : v instanceof Node ? v.textContent : v); }).join(','))).join('\n');
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function csvBtn(name, cols, rows) { const b = el('button', 'btn', 'Download CSV'); b.type = 'button'; b.addEventListener('click', () => csv(name, cols, rows)); return b; }
+
+  // ---------- state ----------
+  const TABS = [['todo', 'To do'], ['overview', 'Overview'], ['late', 'Late parcels'], ['cities', 'Speed by city'], ['returns', 'Returns'], ['pickups', 'Pickups'], ['costs', 'Costs'], ['bills', 'Bills'], ['money', 'Money']];
+  const RANGES = [['7', '7 days'], ['30', '30 days'], ['60', '60 days'], ['all', 'All']];
+  const st = { tab: 'todo', r: '30' };
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (TABS.some((t) => t[0] === h.get('t'))) st.tab = h.get('t');
+  if (RANGES.some((t) => t[0] === h.get('r'))) st.r = h.get('r');
+  const save = () => history.replaceState(null, '', '#t=' + st.tab + '&r=' + st.r);
+  window.addEventListener('hashchange', () => { const q = new URLSearchParams(location.hash.slice(1)); if (TABS.some((t) => t[0] === q.get('t'))) st.tab = q.get('t'); if (RANGES.some((t) => t[0] === q.get('r'))) st.r = q.get('r'); if (D) render(); });
+  const days = (n) => n === 1 ? '1 day' : n + ' days';
+  const REASON = { RFD: 'Refused at the door', CNA: 'Customer not reachable', OPN: 'Wanted to open the parcel', ICA: 'Address problem', HCR: 'Asked to deliver later', PNA: 'Payment not ready' };
+  const why = (t) => { if (!t) return '-'; const m = /attempt made:\s*([A-Z]{3})/i.exec(t); return m && REASON[m[1].toUpperCase()] ? REASON[m[1].toUpperCase()] : t; };
+
+  function inRange(p) {
+    if (st.r === 'all' || !p.hd) return true;
+    const end = new Date(D.app.as_of.slice(0, 10) + 'T00:00:00Z'); end.setUTCDate(end.getUTCDate() - (+st.r)); return p.hd >= end.toISOString().slice(0, 10);
+  }
+
+  function boot() {
+    $('asof').textContent = 'Checked ' + fD(D.app.as_of) + (D.app.live && D.app.live.postex === false ? '. PostEx did not answer this run' : '');
+    const tabs = $('tabs'); tabs.replaceChildren();
+    const todoN = D.app.action_count;
+    TABS.forEach(([k, lab]) => {
+      const b = el('button', 'tab'); b.type = 'button'; b.setAttribute('role', 'tab'); b.id = 't-' + k; b.append(lab);
+      if (k === 'todo') b.append(el('span', 'count', todoN ? String(todoN) : ''));
+      if (k === 'late') b.append(el('span', 'count', lateRows().length ? String(lateRows().length) : ''));
+      b.addEventListener('click', () => { st.tab = k; render(); });
+      tabs.append(b);
+    });
+    render();
+  }
+
+  function rangeTools(extra) {
+    const t = el('div', 'tools'); const s = el('div', 'seg'); s.setAttribute('role', 'group'); s.setAttribute('aria-label', 'Dates');
+    RANGES.forEach(([k, lab]) => { const b = el('button', null, lab); b.type = 'button'; b.setAttribute('aria-pressed', String(st.r === k)); b.addEventListener('click', () => { st.r = k; render(); }); s.append(b); });
+    const left = el('p', 'note', 'By the day each parcel was handed to PostEx.');
+    t.append(left, s); if (extra) t.append(extra); return t;
+  }
+
+  function render() {
+    save();
+    document.querySelectorAll('.tab').forEach((b) => b.setAttribute('aria-selected', String(b.id === 't-' + st.tab)));
+    const m = $('main'); m.replaceChildren();
+    const P = { todo, overview, late, cities, returns, pickups, costs, bills, money }[st.tab]();
+    m.append(P);
+  }
+
+  // ---------- To do ----------
+  const MK = { cod_diff: 'COD amount differs', cancelled_live: 'Cancelled, still with PostEx', refunded_live: 'Refunded, still with PostEx', no_tracking: 'Fulfilled, no tracking', not_fulfilled: 'Booked, not fulfilled', not_in_shopify: 'Not in Shopify', weight_over: 'Weight above Shopify' };
+  function todo() {
+    const A = D.actions, M = D.mism;
+    const groups = [
+      ['city', 'City PostEx will not match', A.city, 'Fix the city in Shopify before booking, or PostEx rejects the booking.'],
+      ['unbooked', 'Not booked after 24 hours', A.unbooked, 'Open orders in the last 45 days with no PostEx booking.'],
+      ['not_picked', 'Booked, not picked up', A.not_picked, 'Booked more than 24 hours ago and PostEx has no pickup scan. Check the loadsheet went with the rider.'],
+      ['stuck', 'Stuck, attempted or returning', A.stuck, 'Past the delivery promise, no movement for 3 days, a failed attempt, or on the way back. Call the customer before it returns.'],
+      ['cod', 'COD not paid out', A.cod, 'Delivered at least ' + D.app.cfg.cod_settle_days + ' days ago and PostEx has not settled the cash.'],
+      ['mism', 'Shopify and PostEx disagree', M, 'Money, status or weight that does not match between the two systems.'],
+    ];
+    const wrap = el('div', 'panel');
+    const q = el('div', 'queue');
+    groups.forEach(([k, lab, rows]) => { const b = el('button', 'qbtn' + (rows.length ? ' has' : '')); b.type = 'button'; b.append(el('b', null, String(rows.length)), el('span', null, lab)); b.addEventListener('click', () => { const t = document.getElementById('g-' + k); if (t) t.scrollIntoView({ block: 'start' }); }); q.append(b); });
+    wrap.append(q);
+    const base = [{ h: 'Order', v: (r) => [r.o, fD(r.d)] }, { h: 'City', v: (r) => r.city }];
+    const cols = {
+      city: [...base, { h: 'Change it to', v: (r) => r.fix }, { h: 'Items', v: (r) => r.items }, { h: 'Amount', n: 1, v: (r) => fRs(r.total) }],
+      unbooked: [...base, { h: 'Waiting', n: 1, v: (r) => r.age >= 48 ? days(Math.floor(r.age / 24)) : r.age + ' h' }, { h: 'Payment', v: (r) => r.cod ? 'COD' : 'Prepaid' }, { h: 'Items', v: (r) => r.items }, { h: 'Amount', n: 1, v: (r) => fRs(r.total) }],
+      not_picked: [...base, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Booked', v: (r) => fD(r.bk) }, { h: 'Waiting', n: 1, v: (r) => r.age >= 48 ? days(Math.floor(r.age / 24)) : r.age + ' h' }],
+      stuck: [...base, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Status', v: (r) => [tag(r.st), r.last] }, { h: 'Attempts', n: 1, v: (r) => r.att ?? '-' }, { h: 'Reason', v: (r) => why(r.why) }, { h: 'Late by', n: 1, v: (r) => r.over ? days(r.over) : '-' }, { h: 'No move for', n: 1, v: (r) => r.still != null ? days(Math.max(0, r.still)) : '-' }],
+      cod: [...base, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Delivered', v: (r) => fD(r.dl) }, { h: 'Days unpaid', n: 1, v: (r) => r.days }, { h: 'COD', n: 1, v: (r) => fRs(r.amt) }],
+      mism: [{ h: 'Problem', v: (r) => el('span', 'tag ' + (['cod_diff', 'cancelled_live', 'refunded_live', 'not_in_shopify'].includes(r.k) ? 'bad' : 'warn'), MK[r.k] || r.k) }, ...base, { h: 'Tracking', mono: 1, v: (r) => r.t || '-' }, { h: 'What is wrong', v: (r) => r.say }],
+    };
+    const order = { stuck: (a, b) => (b.over || 0) - (a.over || 0) || (b.still || 0) - (a.still || 0), unbooked: (a, b) => b.age - a.age, cod: (a, b) => b.days - a.days };
+    groups.forEach(([k, lab, rows, note]) => {
+      const rs = order[k] ? [...rows].sort(order[k]) : rows;
+      const s = sec(lab, note, rs.length ? table(cols[k], rs, { limit: 25 }) : empty('Nothing here right now.'));
+      s.id = 'g-' + k; s.style.scrollMarginTop = '120px'; wrap.append(s);
+    });
+    return wrap;
+  }
+
+  // ---------- Overview ----------
+  const parcels = () => D.parcels.filter((p) => p.src === 'postex' && p.st !== 'cancelled' && inRange(p));
+  function buckets(ps) { const b = [0, 0, 0, 0, 0, 0]; ps.forEach((p) => { if (p.st === 'delivered' && p.days != null) b[Math.min(5, Math.max(0, p.days))]++; }); return b; }
+  function stats(ps) {
+    const dl = ps.filter((p) => p.st === 'delivered'), ret = ps.filter((p) => p.st === 'returned' || p.st === 'returning');
+    const judged = ps.filter((p) => p.judged), on = judged.filter((p) => p.ontime);
+    const done = dl.length + ret.length;
+    const days = dl.filter((p) => p.days != null);
+    return { n: ps.length, dl: dl.length, ret: ret.length, retRate: done ? ret.length / done : null, onRate: judged.length ? on.length / judged.length : null,
+      avg: days.length ? sum(days, (p) => Math.max(0, p.days)) / days.length : null, open: ps.filter((p) => ['in_transit', 'awaiting_pickup'].includes(p.st)).length,
+      cod: sum(dl, (p) => p.cod), att1: (() => { const a = dl.filter((p) => p.att != null); return a.length ? a.filter((p) => p.att <= 1).length / a.length : null; })() };
+  }
+  function overview() {
+    const ps = parcels(), S = stats(ps), w = el('div', 'panel');
+    w.append(rangeTools());
+    if (!ps.length) { w.append(empty('No PostEx parcels in these dates.')); return w; }
+    const near = stats(ps.filter((p) => p.g === 'near')), far = stats(ps.filter((p) => p.g === 'far'));
+    const say = `${fInt(S.n)} parcels handed to PostEx. ${fPct(S.onRate)} reached the customer on promise (within ${D.app.cfg.promise_days_near} days near Gujranwala, ${D.app.cfg.promise_days_far} days elsewhere), taking ${fDay(S.avg)} days on average. ${fPct(S.retRate)} came back.`;
+    w.append(sec('The short version', null, el('p', 'note', say)));
+    w.append(figs([[fInt(S.n), 'parcels'], [fPct(S.onRate), 'on promise'], [fDay(S.avg), 'average days to deliver'], [fPct(S.att1), 'delivered on the first attempt'], [fPct(S.retRate), 'returned'], [fRs(S.cod), 'COD on delivered parcels']]));
+    const sp = el('div', 'split');
+    const b1 = el('div', 'block'); b1.append(el('h3', null, 'Days to deliver'), distBar(buckets(ps)));
+    const b2 = el('div', 'block'); b2.append(el('h3', null, 'Near Gujranwala and the rest'), table([{ h: '', v: (r) => r[0] }, { h: 'Parcels', n: 1, v: (r) => fInt(r[1].n) }, { h: 'On promise', n: 1, v: (r) => fPct(r[1].onRate) }, { h: 'Avg days', n: 1, v: (r) => fDay(r[1].avg) }, { h: 'Returned', n: 1, v: (r) => fPct(r[1].retRate) }], [['Near cities', near], ['Other cities', far]]));
+    sp.append(b1, b2); w.append(sp);
+    const weeks = {}; ps.forEach((p) => { const k = monday(p.hd); const x = weeks[k] || (weeks[k] = { w: k, a: 0, b: 0 }); x.b++; if (p.ontime) x.a++; });
+    const ser = Object.values(weeks).sort((a, b) => a.w < b.w ? -1 : 1);
+    const blk = el('div', 'block'); blk.append(el('h3', null, 'Parcels per week, and how many arrived on promise'), weekChart(ser, 'Parcels per week'), (() => { const k = el('div', 'keys'); const a = el('span'); const ia = el('i'); ia.style.background = 'var(--accent)'; a.append(ia, 'On promise'); const b = el('span'); const ib = el('i'); ib.style.background = 'var(--line-2)'; b.append(ib, 'All parcels'); k.append(a, b); return k; })());
+    w.append(blk);
+    return w;
+  }
+
+  // ---------- Late ----------
+  function lateRows() { return D.parcels.filter((p) => ['in_transit', 'awaiting_pickup', 'returning'].includes(p.st) && p.over > 0).sort((a, b) => b.over - a.over); }
+  function late() {
+    const rows = lateRows(), w = el('div', 'panel');
+    const cols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Handed over', v: (r) => fD(r.hd) }, { h: 'Status', v: (r) => [tag(r.st), r.last] },
+      { h: 'Attempts', n: 1, v: (r) => r.att ?? '-' }, { h: 'Reason', v: (r) => why(r.why) }, { h: 'Late by', n: 1, v: (r) => days(r.over) }, { h: 'COD', n: 1, v: (r) => fRs(r.cod) }];
+    const t = el('div', 'tools'); t.append(el('p', 'note', 'Every parcel still out after its delivery promise, latest first. Call these customers.'), csvBtn('tawaana-late-parcels.csv', cols, rows));
+    w.append(t, rows.length ? table(cols, rows) : empty('No parcel is past its promise. Good.'));
+    return w;
+  }
+
+  // ---------- Cities ----------
+  function cities() {
+    const ps = parcels(), w = el('div', 'panel'); w.append(rangeTools());
+    const by = {}; ps.forEach((p) => { (by[p.city] = by[p.city] || []).push(p); });
+    const rows = Object.entries(by).map(([c, a]) => ({ c, ...stats(a) })).sort((a, b) => b.n - a.n);
+    w.append(sec('Delivered on promise, by city', 'Busiest cities first. Small numbers swing a lot; read a city with fewer than 10 parcels as a hint.',
+      rows.length ? table([{ h: 'City', v: (r) => r.c }, { h: 'Parcels', n: 1, v: (r) => fInt(r.n) }, { h: 'Delivered', n: 1, v: (r) => fInt(r.dl) }, { h: 'On promise', n: 1, v: (r) => fPct(r.onRate) }, { h: 'Avg days', n: 1, v: (r) => fDay(r.avg) }, { h: 'Returned', n: 1, v: (r) => fPct(r.retRate) }, { h: 'Still out', n: 1, v: (r) => fInt(r.open) }], rows) : empty('No parcels in these dates.')));
+    return w;
+  }
+
+  // ---------- Returns ----------
+  function returns() {
+    const ps = parcels(), w = el('div', 'panel'); w.append(rangeTools());
+    const ret = ps.filter((p) => p.st === 'returned' || p.st === 'returning'), S = stats(ps);
+    w.append(figs([[fInt(ret.length), 'returned or on the way back'], [fPct(S.retRate), 'of parcels that reached an outcome'], [fRs(sum(ret, (p) => (p.rfee || 0) + (p.rtax || 0))), 'return charges from PostEx'], [fRs(sum(ret, (p) => p.cod)), 'COD that did not come in']]));
+    const rsn = {}; ret.forEach((p) => { const k = p.why ? why(p.why) : 'No reason given'; rsn[k] = (rsn[k] || 0) + 1; });
+    const att = [0, 0, 0]; ps.filter((p) => p.att != null && (p.st === 'delivered' || p.st === 'returned')).forEach((p) => att[Math.min(2, Math.max(0, p.att - 1))]++);
+    const sp = el('div', 'split');
+    const a = el('div', 'block'); a.append(el('h3', null, 'Why parcels came back'), Object.keys(rsn).length ? hbars(Object.entries(rsn).sort((x, y) => y[1] - x[1]), fInt) : empty('No returns in these dates.'));
+    const b = el('div', 'block'); b.append(el('h3', null, 'Attempts before the outcome'), hbars([['First attempt', att[0]], ['Second attempt', att[1]], ['Three or more', att[2]]], fInt));
+    sp.append(a, b); w.append(sp);
+    const weeks = {}; ps.forEach((p) => { if (!['delivered', 'returned', 'returning'].includes(p.st)) return; const k = monday(p.hd); const x = weeks[k] || (weeks[k] = { w: k, a: 0, b: 0 }); x.b++; if (p.st !== 'delivered') x.a++; });
+    const blk = el('div', 'block'); blk.append(el('h3', null, 'Returns per week, against all parcels with an outcome'), weekChart(Object.values(weeks).sort((x, y) => x.w < y.w ? -1 : 1), 'Returns per week'));
+    w.append(blk);
+    const cols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Handed over', v: (r) => fD(r.hd) }, { h: 'Status', v: (r) => tag(r.st) }, { h: 'Attempts', n: 1, v: (r) => r.att ?? '-' }, { h: 'Reason', v: (r) => why(r.why) }, { h: 'COD', n: 1, v: (r) => fRs(r.cod) }];
+    w.append(sec('Returned parcels', null, ret.length ? table(cols, ret.sort((x, y) => (y.hd || '').localeCompare(x.hd || ''))) : empty('No returns in these dates.')));
+    return w;
+  }
+
+  // ---------- Pickups ----------
+  function pickups() {
+    const w = el('div', 'panel'), days = D.daily.slice(-21).reverse();
+    w.style.marginTop = '24px';
+    w.append(sec('Orders, bookings and pickups, day by day', 'Last 21 days. Booked and picked up count PostEx scans on that day.',
+      table([{ h: 'Day', v: (r) => fD(r.d) }, { h: 'Orders', n: 1, v: (r) => fInt(r.orders) }, { h: 'Cancelled', n: 1, v: (r) => fInt(r.cancelled) }, { h: 'Booked', n: 1, v: (r) => fInt(r.booked) }, { h: 'Picked up', n: 1, v: (r) => fInt(r.picked) }], days, { limit: 21 })));
+    const cut = D.app.cfg.pickup_cutoff, ch = +cut.slice(0, 2), hrs = D.hours, tot = hrs.reduce((a, b) => a + b, 0) || 1;
+    const before = hrs.slice(0, ch).reduce((a, b) => a + b, 0);
+    const b = el('div', 'block'); b.append(el('h3', null, 'When orders come in, last 30 days'),
+      el('p', 'note', `${fPct(before / tot)} of orders arrive before ${cut}, the booking cut-off for same-day pickup. The rest wait for the next day's pickup.`),
+      hbars(hrs.map((v, i) => [String(i).padStart(2, '0') + ':00', v]).filter((x, i) => i >= 7 || x[1]), fInt));
+    w.append(b);
+    return w;
+  }
+
+  // ---------- Costs ----------
+  function costs() {
+    const ps = parcels(), w = el('div', 'panel'); w.append(rangeTools());
+    const paid = ps.filter((p) => p.fee != null);
+    const cost = (p) => (p.fee || 0) + (p.tax || 0) + (p.st === 'returned' ? (p.rfee || 0) + (p.rtax || 0) : 0);
+    const tc = sum(paid, cost), ship = sum(paid, (p) => p.ship), sales = sum(paid, (p) => p.total);
+    const under = paid.filter((p) => (p.ship || 0) < cost(p));
+    w.append(figs([[fRs(paid.length ? tc / paid.length : null), 'PostEx cost per parcel, incl. tax and returns'], [fRs(tc), 'total PostEx cost'], [fRs(ship), 'delivery charged to customers'], [fPct(tc ? ship / tc : null), 'of PostEx cost covered by delivery charges'], [fPct(sales ? tc / sales : null), 'of order value spent on delivery']]));
+    const g = (k) => { const a = paid.filter((p) => p.g === k); return { n: a.length, fee: a.length ? sum(a, (p) => p.fee) / a.length : null, tax: a.length ? sum(a, (p) => p.tax) / a.length : null, ret: sum(a.filter((p) => p.st === 'returned'), (p) => (p.rfee || 0) + (p.rtax || 0)), ship: a.length ? sum(a, (p) => p.ship) / a.length : null }; };
+    w.append(sec('Cost per parcel', 'From the fee and tax PostEx reports on each parcel. Return charges only count on returned parcels.',
+      table([{ h: '', v: (r) => r[0] }, { h: 'Parcels', n: 1, v: (r) => fInt(r[1].n) }, { h: 'Avg fee', n: 1, v: (r) => fRs(r[1].fee) }, { h: 'Avg tax', n: 1, v: (r) => fRs(r[1].tax) }, { h: 'Return charges', n: 1, v: (r) => fRs(r[1].ret) }, { h: 'Avg delivery charged', n: 1, v: (r) => fRs(r[1].ship) }], [['Near cities', g('near')], ['Other cities', g('far')]])));
+    w.append(sec('Parcels where delivery charged was below PostEx cost', `${fInt(under.length)} of ${fInt(paid.length)} parcels. Expected for orders that got free delivery.`,
+      under.length ? table([{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Order value', n: 1, v: (r) => fRs(r.total) }, { h: 'Delivery charged', n: 1, v: (r) => fRs(r.ship) }, { h: 'PostEx cost', n: 1, v: (r) => fRs(cost(r)) }], under, { limit: 25 }) : empty('Every parcel covered its delivery cost.')));
+    return w;
+  }
+
+  // ---------- Bills ----------
+  function bills() {
+    const w = el('div', 'panel'), tol = D.app.cfg.weight_tolerance_kg;
+    const over = D.parcels.filter((p) => p.pw && p.sw && p.pw > p.sw + tol).sort((a, b) => (b.pw - b.sw) - (a.pw - a.sw));
+    const cols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Handed over', v: (r) => fD(r.hd) }, { h: 'Shopify weight', n: 1, v: (r) => r.sw.toFixed(2) + ' kg' }, { h: 'PostEx weight', n: 1, v: (r) => r.pw.toFixed(2) + ' kg' }, { h: 'Difference', n: 1, v: (r) => '+' + (r.pw - r.sw).toFixed(2) + ' kg' }, { h: 'PostEx fee', n: 1, v: (r) => fRs(r.fee) }];
+    const t = el('div', 'tools'); t.append(el('p', 'note', `Parcels PostEx weighed more than ${tol} kg above the packed weight in Shopify. Raise these with PostEx before paying the bill.`), csvBtn('tawaana-weight-claims.csv', cols, over));
+    w.append(t, sec('Weight claims', null, over.length ? table(cols, over) : empty('PostEx weights match Shopify on every parcel.')));
+    w.append(sec('Products with no weight in Shopify', 'Sold in the last 60 days with a 0 g weight. PostEx then books them at the default weight.',
+      D.weights.length ? table([{ h: 'Product', v: (r) => r.item }, { h: 'Orders', n: 1, v: (r) => fInt(r.orders) }], D.weights) : empty('Every product sold has a weight.')));
+    return w;
+  }
+
+  // ---------- Money ----------
+  function money() {
+    const w = el('div', 'panel'); w.style.marginTop = '24px';
+    const dl = D.parcels.filter((p) => p.st === 'delivered' && (p.cod || 0) > 0);
+    const settled = dl.filter((p) => p.settle), pend = dl.filter((p) => !p.settle);
+    const net = (p) => (p.cod || 0) - (p.fee || 0) - (p.tax || 0);
+    const retCost = sum(D.parcels.filter((p) => p.st === 'returned'), (p) => (p.fee || 0) + (p.tax || 0) + (p.rfee || 0) + (p.rtax || 0));
+    w.append(figs([[fRs(sum(dl, (p) => p.cod)), 'COD collected by PostEx'], [fRs(sum(settled, (p) => p.cod)), 'COD PostEx marked as paid'], [fRs(sum(pend, (p) => p.cod)), 'COD still to be paid'], [fRs(sum(pend, net)), 'still to come after fees and tax'], [fRs(retCost), 'charges on returned parcels']]));
+    const by = {}; settled.forEach((p) => { const k = p.sdate || 'No date'; const x = by[k] || (by[k] = { d: k, n: 0, cod: 0, fees: 0, cpr: new Set() }); x.n++; x.cod += p.cod || 0; x.fees += (p.fee || 0) + (p.tax || 0); if (p.cpr) x.cpr.add(p.cpr); });
+    const rows = Object.values(by).sort((a, b) => b.d.localeCompare(a.d));
+    w.append(sec('Payouts by settlement date', 'What PostEx says it settled each day, and what should have reached the bank after its fees and tax. Match these against your bank statement.',
+      rows.length ? table([{ h: 'Settled on', v: (r) => r.d === 'No date' ? r.d : fD(r.d) }, { h: 'Parcels', n: 1, v: (r) => fInt(r.n) }, { h: 'COD', n: 1, v: (r) => fRs(r.cod) }, { h: 'Fees and tax', n: 1, v: (r) => fRs(r.fees) }, { h: 'Should reach the bank', n: 1, v: (r) => fRs(r.cod - r.fees) }, { h: 'Receipt no.', v: (r) => [...r.cpr].join(', ') || '-' }], rows) : empty('PostEx has not settled any parcel yet.')));
+    const cols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Delivered', v: (r) => fD(r.dl) }, { h: 'Days waiting', n: 1, v: (r) => r.dl ? Math.floor((new Date(D.app.as_of.replace(' ', 'T') + ':00+05:00') - new Date(r.dl.replace(' ', 'T') + ':00+05:00')) / 864e5) : '-' }, { h: 'COD', n: 1, v: (r) => fRs(r.cod) }, { h: 'After fees', n: 1, v: (r) => fRs(net(r)) }];
+    const t = el('div', 'tools'); t.append(el('p', 'note', 'Delivered COD parcels PostEx has not settled, oldest first.'), csvBtn('tawaana-cod-unpaid.csv', cols, pend));
+    w.append(sec('COD still to be paid', null, t, pend.length ? table(cols, pend.sort((a, b) => (a.dl || '').localeCompare(b.dl || ''))) : empty('All delivered COD has been settled.')));
+    return w;
+  }
+
+  // ---------- start ----------
+  const remembered = store.get();
+  if (window.TAWAANA_PREVIEW) unlock('preview', false);
+  else if (remembered) unlock(remembered, true);
+  else $('pw').focus();
+})();
+</script>
+</body>
+</html>

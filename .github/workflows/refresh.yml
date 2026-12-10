@@ -1,0 +1,38 @@
+name: Refresh courier data
+
+# Started at 9 AM and 6 PM PKT by a Claude scheduled task (workflow_dispatch), or by hand from the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.3 cryptography==43.0.3
+      - name: Pull Shopify and PostEx, encrypt, write data.enc.json
+        env:
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+          POSTEX_TOKEN: ${{ secrets.POSTEX_TOKEN }}
+          DASH_PASSWORD: ${{ secrets.DASH_PASSWORD }}
+        run: python refresh/refresh.py
+      - name: Commit the encrypted files
+        run: |
+          git config user.name "tawaana-refresh"
+          git config user.email "actions@users.noreply.github.com"
+          git add data.enc.json cache.enc.json
+          git diff --cached --quiet || git commit -m "Data refresh $(TZ=Asia/Karachi date '+%Y-%m-%d %H:%M') PKT"
+          git push
