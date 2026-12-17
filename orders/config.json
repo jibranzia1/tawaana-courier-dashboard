@@ -1,0 +1,11 @@
+{
+  "shop": "tawaanakitchen.myshopify.com",
+  "email_to": "jibranzia1@gmail.com",
+  "email_from": "jibranzia1@gmail.com",
+  "pickup_city": "Gujranwala",
+  "pickup_phone": "+92 315 2525502",
+  "hold_tag": "HOLD",
+  "book_lookback_days": 14,
+  "transaction_notes": "Call customer before delivery",
+  "notify_customer": false
+}

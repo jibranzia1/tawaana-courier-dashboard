@@ -5,14 +5,16 @@ Password-protected dashboard for Tawaana's PostEx deliveries: what needs action 
 - **Site:** https://jibranzia1.github.io/tawaana-courier-dashboard/
 - **Data:** `data.enc.json` is encrypted (PBKDF2-SHA256 + AES-256-GCM) and opened in the browser with the dashboard password. Nothing readable is stored in this public repo.
 - **Refresh:** `.github/workflows/refresh.yml` runs `refresh/refresh.py` at 9 AM and 6 PM PKT (started by a Claude scheduled task) or by hand from the Actions tab. It only reads Shopify and PostEx; it never books, cancels or changes anything.
+- **Daily orders:** `.github/workflows/orders.yml` runs `orders/daily.py` at 11 AM PKT, Monday to Saturday (no Sunday pickup). It books every unfulfilled Shopify order with PostEx (COD = amount still owed, so PR and prepaid orders go at 0), marks it fulfilled in Shopify with the tracking number, makes one loadsheet for everything booked since the last run, and emails the labels, packing slips and loadsheet to the owner. Orders tagged `HOLD` are skipped; orders it can't book (unknown city, bad phone) are listed in the email. A manual run from the Actions tab is a test run by default. Settings in `orders/config.json`.
 - **Settings:** promise days, near cities, alert thresholds in `refresh/config.json`. PostEx city list fallback in `refresh/coverage.json`.
 
 ## Secrets (Settings → Secrets and variables → Actions)
 
 | Name | What |
 |---|---|
-| `SHOPIFY_CLIENT_ID` / `SHOPIFY_CLIENT_SECRET` | Dev Dashboard app installed on the Tawaana store, with `read_orders`, `read_fulfillments`, `read_products` |
+| `SHOPIFY_CLIENT_ID` / `SHOPIFY_CLIENT_SECRET` | Dev Dashboard app installed on the Tawaana store, with `read_orders`, `read_fulfillments`, `read_products`, and for the daily orders run `read_merchant_managed_fulfillment_orders`, `write_merchant_managed_fulfillment_orders` plus customer data access to name, phone and address |
 | `POSTEX_TOKEN` | PostEx merchant API token |
 | `DASH_PASSWORD` | the password that opens the dashboard |
+| `GMAIL_APP_PASSWORD` | Gmail app password for jibranzia1@gmail.com, used to send the daily orders email |
 
 `SHOPIFY_TOKEN` can replace the client ID and secret if an Admin API token exists.

@@ -1,0 +1,54 @@
+name: Daily orders (book, loadsheet, email)
+
+# 11 AM PKT (06:00 UTC), Monday to Saturday. No run on Sunday: riders don't collect.
+# GitHub can start scheduled runs a few minutes late.
+on:
+  schedule:
+    - cron: "2 6 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test run: book nothing, make no loadsheet, email a TEST preview"
+        type: boolean
+        default: true
+      force:
+        description: "Run even on a Sunday"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: orders
+  cancel-in-progress: false
+
+jobs:
+  orders:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.3 pypdf==5.1.0 reportlab==4.2.5
+      - name: Book, make loadsheet, email labels, slips and loadsheet
+        env:
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+          POSTEX_TOKEN: ${{ secrets.POSTEX_TOKEN }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '1' || '0' }}
+        run: python orders/daily.py
+      - name: Save the run time
+        if: success()
+        run: |
+          git config user.name "tawaana-orders"
+          git config user.email "actions@users.noreply.github.com"
+          git add orders/state.json 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -m "Orders run $(TZ=Asia/Karachi date '+%Y-%m-%d %H:%M') PKT"
+          for i in 1 2 3; do git pull --rebase -q && git push && break; sleep 5; done
