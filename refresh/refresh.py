@@ -309,7 +309,7 @@ def meta_spend(since):
         while url:
             r = requests.get(url, params=params, timeout=40)
             if not r.ok:
-                print("Meta insights failed (%s)" % r.status_code)
+                print("Meta insights refused (%s): %s" % (r.status_code, ((r.json() if r.headers.get("content-type", "").startswith("application/json") else {}).get("error") or {}).get("message", "")[:120]))
                 return {"ok": False, "days": []}
             j = r.json()
             for x in j.get("data") or []:
@@ -317,7 +317,9 @@ def meta_spend(since):
                 out.append(dict(d=x.get("date_start"), spend=float(x.get("spend") or 0), buys=buys))
             url, params = (j.get("paging") or {}).get("next"), None
     except requests.RequestException:
+        print("Meta insights: no answer")
         return {"ok": False, "days": []}
+    print("Meta insights: connected, %d days read" % len(out))  # no amounts: Action logs are public
     return {"ok": True, "days": out}
 
 
