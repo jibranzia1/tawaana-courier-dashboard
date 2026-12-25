@@ -505,6 +505,9 @@ def main():
         live = {"shopify": True, "postex": bool(PX_OK) or bool(cache)}
     orders = order_rows(raw)
     parcels, actions, mism = build(orders, cache, listed, cities)
+    from collections import Counter  # status words only, no customer data: Action logs are public
+    print("PostEx raw statuses:", dict(Counter((r.get("st"), r.get("raw")) for r in cache.values())))
+    print("Dashboard parcel statuses:", dict(Counter(p["st"] for p in parcels)), "src:", dict(Counter(p["src"] for p in parcels)))
     meta = None if demo else meta_spend(CFG["since"])
     P = payload(orders, parcels, actions, mism, cities, live, meta)
     enc = encrypt_payload(P, pw)
