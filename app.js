@@ -258,8 +258,8 @@
   }
 
   // ---------- state ----------
-  const TABS = [['todo', 'To do'], ['overview', 'Overview'], ['late', 'Late parcels'], ['cities', 'Speed by city'], ['returns', 'Returns'], ['pickups', 'Pickups'], ['costs', 'Costs'], ['bills', 'Bills'], ['money', 'Money']];
-  const RANGED = new Set(['overview', 'cities', 'returns', 'costs']);
+  const TABS = [['todo', 'To do'], ['overview', 'Overview'], ['late', 'Late parcels'], ['cities', 'Speed by city'], ['returns', 'Returns'], ['pickups', 'Pickups'], ['costs', 'Costs'], ['bills', 'Bills'], ['money', 'Money'], ['profit', 'Profit'], ['influencers', 'Influencers'], ['payfast', 'PayFast']];
+  const RANGED = new Set(['overview', 'cities', 'returns', 'costs', 'profit']);
   const RANGES = ['7', '30', '60', 'all'];
   const st = { tab: 'todo', r: '30' };
   const readHash = () => { const q = new URLSearchParams(location.hash.slice(1)); if (TABS.some((t) => t[0] === q.get('t'))) st.tab = q.get('t'); if (RANGES.includes(q.get('r'))) st.r = q.get('r'); };
@@ -313,7 +313,7 @@
       $('range-say').append(el('b', null, fInt(n) + ' parcels'), st.r === 'all' ? ' since ' + fD(D.app.since) : ' handed to PostEx in the last ' + st.r + ' days');
     }
     charts.length = 0;
-    const m = $('main'); const P = { todo, overview, late, cities, returns, pickups, costs, bills, money }[st.tab]();
+    const m = $('main'); const P = { todo, overview, late, cities, returns, pickups, costs, bills, money, profit, influencers, payfast }[st.tab]();
     P.classList.add('panel-tab'); if (!rangeOnly) P.classList.add('enter');
     m.replaceChildren(P);
     requestAnimationFrame(() => { drawCharts(); placeAll(firstRender); firstRender = false; });
@@ -522,6 +522,13 @@
     w.append(sec('Weight claims', 'PostEx weighed these more than ' + tol + ' kg above the packed weight in Shopify. Raise them before paying the bill.',
       tools('The list PostEx support needs.', csvBtn('tawaana-weight-claims.csv', cols, over)),
       over.length ? table(cols, over) : empty('Weights match', ' PostEx weights match Shopify on every parcel.', true)));
+    const cc = !D.app.cfg.contract ? [] : D.parcels.filter((p) => p.fee != null).map((p) => ({ ...p, ex: contractCost(p) })).filter((p) => p.ex);
+    const flag = cc.filter((p) => (p.fee || 0) + (p.tax || 0) - p.ex.total > (D.app.cfg.contract || {}).tolerance_rs);
+    const ccols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Service', v: (r) => r.ex.svc }, { h: 'Billed kg', n: 1, v: (r) => r.ex.kg + ' kg' }, { h: 'Contract', n: 1, v: (r) => fRs(r.ex.total) }, { h: 'PostEx billed', n: 1, v: (r) => fRs((r.fee || 0) + (r.tax || 0)) }, { h: 'Difference', n: 1, v: (r) => { const d = (r.fee || 0) + (r.tax || 0) - r.ex.total; const t = el('span', 'tag ' + (d > (D.app.cfg.contract || {}).tolerance_rs ? 'bad' : d < -5 ? 'ok' : ''), (d > 0 ? '+' : '') + fRs(d)); return t; } }];
+    w.append(sec('Contract check', 'What each parcel should cost under the PostEx contract (first kg, extra kg, Overland, 20% fuel, 16% tax) against what PostEx billed. Over by more than Rs ' + (D.app.cfg.contract || {}).tolerance_rs + ' is flagged.',
+      figs([{ l: 'Parcels billed', v: cc.length }, { l: 'Over contract', v: flag.length, alert: flag.length > 0 }, { l: 'Overcharged', v: sum(flag, (p) => (p.fee || 0) + (p.tax || 0) - p.ex.total), f: fRs, hot: flag.length > 0 }, { l: 'Billed against contract', v: sum(cc, (p) => p.ex.total) ? sum(cc, (p) => (p.fee || 0) + (p.tax || 0)) / sum(cc, (p) => p.ex.total) : null, f: fPct }]),
+      flag.length ? tools('The overcharges, for PostEx support.', csvBtn('tawaana-contract-overcharges.csv', ccols, flag)) : null,
+      !D.app.cfg.contract ? empty('Contract rates are not loaded yet', ' They come from the COSTING_JSON secret in GitHub.') : cc.length ? table(ccols, [...cc].sort((a, b) => ((b.fee || 0) + (b.tax || 0) - b.ex.total) - ((a.fee || 0) + (a.tax || 0) - a.ex.total))) : empty('PostEx has not billed a parcel yet', ' The fee appears on a parcel once PostEx invoices it, usually after delivery. The check fills in then.')));
     w.append(sec('Products with no weight in Shopify', 'Sold in the last 60 days with 0 g. PostEx then books them at the default weight.',
       D.weights.length ? table([{ h: 'Product', v: (r) => r.item }, { h: 'Orders', n: 1, v: (r) => fInt(r.orders) }], D.weights) : empty('Every product has a weight', null, true)));
     return w;
@@ -547,6 +554,142 @@
     w.append(sec('COD still to be paid', 'Delivered COD parcels PostEx has not settled, oldest first.',
       tools('For a payout query with PostEx.', csvBtn('tawaana-cod-unpaid.csv', cols, pend)),
       pend.length ? table(cols, [...pend].sort((a, b) => (a.dl || '').localeCompare(b.dl || ''))) : empty('All paid', ' Every delivered COD parcel has been settled.', true)));
+    return w;
+  }
+
+  // ---------- costing model ----------
+  const PARTS = (sku) => {
+    const s = String(sku || '').toUpperCase().replace(/^TW-/, '');
+    if (s === 'SET-STARTER') return ['TAWA-13', 'PAN-24'];
+    const k = /^SET-KIT-T(\d+)-P(\d+)-H(\d+)$/.exec(s);
+    if (k) return ['TAWA-' + k[1], 'PAN-' + k[2], 'HOT-' + k[3]];
+    return [s];
+  };
+  const unitCost = (sku) => { const c = D.app.cfg.product_cost || {}; let t = 0; for (const p of PARTS(sku)) { if (c[p] == null) return null; t += c[p]; } return t; };
+  const BIG = (sku) => /SET-STARTER|SET-KIT/i.test(sku || '');
+  const prodName = (sku) => { const s = String(sku || '').toUpperCase().replace(/^TW-/, ''); if (s === 'SET-STARTER') return 'Starter set'; if (/^SET-KIT/.test(s)) return 'Jahez set'; const m = /^(TAWA|PAN|HOT)-(\d+)$/.exec(s); if (m) return { TAWA: 'Tawa ', PAN: 'Fry pan ', HOT: 'Hot plate ' }[m[1]] + m[2] + (m[1] === 'PAN' ? 'cm' : '"'); if (s === 'TURNER') return 'Turner'; return sku || 'No SKU'; };
+  function contractCost(p) {
+    const k = D.app.cfg.contract; if (!k) return null;
+    const kg = Math.max(1, Math.ceil(((p.pw || p.sw || 0.5) - 1e-9)));
+    const ot = String(p.otype || '').toLowerCase();
+    const over = ot ? /overland/.test(ot) : (p.skus || []).some((x) => BIG(x[0]));
+    const within = String(p.city || '').toUpperCase().replace(/[^A-Z]/g, '') === String(k.pickup_city || '').toUpperCase();
+    const base = over ? k.overland_up_to_4kg + Math.max(0, kg - 4) * k.overland_extra_kg : (within ? k.within_city_first_kg : k.other_city_first_kg) + (kg - 1) * k.extra_kg;
+    const fee = base * (1 + k.fuel_pct), tax = fee * k.tax_pct;
+    return { kg, svc: (over ? 'Overland' : 'Normal') + (ot ? '' : ' (assumed)'), fee, tax, total: fee + tax };
+  }
+  const isInf = (c) => !((D.app.cfg.house_codes || []).map((x) => x.toUpperCase()).includes(String(c).toUpperCase()));
+  function orderPL(p) {
+    const M = D.app.cfg.model || {}, skus = p.skus || [];
+    const cogs = skus.reduce((t, [sku, q]) => { const u = unitCost(sku); return u == null ? NaN : t + u * q; }, 0);
+    const goods = (p.sub != null ? p.sub : (p.total || 0) - (p.ship || 0));
+    const done = p.st === 'delivered', back = p.st === 'returned' || p.st === 'returning';
+    const billed = p.fee != null ? (p.fee || 0) + (p.tax || 0) + (back ? (p.rfee || 0) + (p.rtax || 0) : 0) : null;
+    const ex = contractCost(p); const post = billed != null ? billed : ex ? ex.total : 0;
+    const inf = (p.codes || []).filter(isInf);
+    const pr = p.kind === 'pr';
+    const rev = back || pr ? 0 : (p.total || 0);
+    const pf = p.pay === 'payfast' && !back ? (p.total || 0) * ((M.payfast_fee_pct || 0) + (M.shopify_third_party_fee_pct || 0)) : 0;
+    const comm = inf.length && !back && !pr ? goods * (M.influencer_commission_pct || 0) : 0;
+    const prod = back ? 0 : cogs;
+    const pack = M.packaging_per_order || 0, fixed = M.fixed_per_order || 0;
+    const margin = rev - prod - pack - post - pf - comm - fixed;
+    return { rev, cogs: prod, post, postEst: billed == null, pf, comm, pack, fixed, margin, inf, done, back, pr, missing: isNaN(cogs) };
+  }
+  const month = (s) => (s || '').slice(0, 7);
+  const fMon = (k) => { const [y, m] = k.split('-'); return MON[+m - 1] + ' ' + y; };
+  function adSpend(fromDay) {
+    const m = D.meta; if (!m || !m.ok) return null;
+    return sum(m.days.filter((x) => !fromDay || x.d >= fromDay), (x) => x.spend);
+  }
+  function rangeStart() { if (st.r === 'all') return null; const end = new Date(D.app.as_of.slice(0, 10) + 'T00:00:00Z'); end.setUTCDate(end.getUTCDate() - (+st.r)); return end.toISOString().slice(0, 10); }
+
+  // ---------- Profit ----------
+  function profit() {
+    const w = el('div'), M = D.app.cfg.model || {};
+    if (!D.app.cfg.model || !D.app.cfg.product_cost) { w.append(empty('Costs are not loaded yet', ' The product costs, PostEx contract and margin model come from the COSTING_JSON secret in GitHub. Add it and this tab fills in at the next check.')); return w; }
+    const ps = parcels().filter((p) => p.kind !== 'test' && p.kind !== 'personal' && p.st !== 'cancelled');
+    if (!ps.length) { w.append(empty('No parcels in these dates', ' Pick a longer range above.')); return w; }
+    const rows = ps.map((p) => ({ ...p, pl: orderPL(p) }));
+    const sales = rows.filter((r) => !r.pl.pr), dl = sales.filter((r) => r.pl.done), moving = sales.filter((r) => !r.pl.done && !r.pl.back), back = sales.filter((r) => r.pl.back), pr = rows.filter((r) => r.pl.pr);
+    const spend = adSpend(rangeStart());
+    const adPer = spend != null && dl.length ? spend / dl.length : null;
+    const adTarget = M.ad_per_delivered_order || 0;
+    const ad = adPer != null ? adPer : adTarget;
+    const prCost = sum(pr, (r) => r.pl.cogs + r.pl.post + r.pl.pack);
+    const retCost = sum(back, (r) => r.pl.post + r.pl.pack);
+    const dlMargin = sum(dl, (r) => r.pl.margin) - ad * dl.length;
+    const per = dl.length ? dlMargin / dl.length : null;
+    w.append(figs([
+      { l: 'Delivered orders', v: dl.length, sub: fInt(moving.length) + ' still moving, ' + fInt(back.length) + ' returned' },
+      { l: 'Profit per delivered order', v: per, f: fRs, hot: true, sub: 'after product, packing, PostEx, fees, ads, fixed' },
+      { l: 'Profit on delivered', v: dlMargin, f: fK, alert: dlMargin < 0 },
+      { l: 'Ad cost per delivered', v: adPer, f: fRs, sub: 'target ' + fRs(adTarget) + (spend == null ? '. Meta not connected' : ''), alert: adPer != null && adPer > adTarget },
+      { l: 'Returns and PR cost', v: retCost + prCost, f: fK, sub: fInt(back.length) + ' returns, ' + fInt(pr.length) + ' PR parcels' }]));
+    // should be vs actual
+    const lines = [
+      ['Product cost', dl.length ? sum(dl, (r) => r.pl.cogs) / dl.length : null, null],
+      ['Packaging and flyer', M.packaging_per_order, M.packaging_per_order],
+      ['PostEx, all in', dl.length ? sum(dl, (r) => r.pl.post) / dl.length : null, dl.length ? sum(dl, (r) => (contractCost(r) || {}).total || 0) / dl.length : null],
+      ['PayFast and Shopify fees', dl.length ? sum(dl, (r) => r.pl.pf) / dl.length : null, null],
+      ['Influencer commission', dl.length ? sum(dl, (r) => r.pl.comm) / dl.length : null, null],
+      ['Meta ads', adPer, adTarget],
+      ['Fixed costs', M.fixed_per_order, M.fixed_per_order]];
+    const tcols = [{ h: 'Per delivered order', v: (r) => r[0] }, { h: 'Should be (model, contract)', n: 1, v: (r) => r[2] == null ? 'Varies by order' : fRs(r[2]) }, { h: 'Actual', n: 1, v: (r) => r[1] == null ? (r[0] === 'Meta ads' ? 'Not connected' : '-') : fRs(r[1]) }, { h: 'Gap', n: 1, v: (r) => r[1] == null || r[2] == null ? '-' : el('span', 'tag ' + (r[1] - r[2] > 1 ? 'bad' : r[1] - r[2] < -1 ? 'ok' : ''), (r[1] - r[2] > 0 ? '+' : '') + fRs(r[1] - r[2])) }];
+    w.append(sec('Should be against actual', 'Per delivered order. The model is the pricing sheet of 24 Dec: Rs ' + fInt(M.packaging_per_order) + ' packing, Rs ' + fInt(adTarget) + ' ads, Rs ' + fInt(M.fixed_per_order) + ' fixed.' + (spend == null ? ' Meta spend is not connected yet, so ads use the target.' : ' Meta spend in these dates: ' + fRs(spend) + '.'), table(tcols, lines)));
+    // per product
+    const byP = {};
+    sales.forEach((r) => { (r.skus || []).forEach(([sku, q]) => { const k = prodName(sku); const x = byP[k] || (byP[k] = { k, units: 0, orders: new Set(), dl: 0, rev: 0, margin: 0 }); x.units += q; x.orders.add(r.o); if (r.pl.done) { const share = (r.skus.length ? 1 / r.skus.length : 1); x.dl += share; x.rev += r.pl.rev * share; x.margin += (r.pl.margin - ad) * share; } }); });
+    const pr_ = Object.values(byP).sort((a, b) => b.units - a.units);
+    w.append(sec('By product', 'Delivered profit is split evenly across the products in an order. Sets count as one product.',
+      table([{ h: 'Product', v: (r) => r.k }, { h: 'Units sold', n: 1, v: (r) => fInt(r.units) }, { h: 'Delivered orders', n: 1, v: (r) => fDay(r.dl) }, { h: 'Delivered sales', n: 1, v: (r) => fRs(r.rev) }, { h: 'Profit', n: 1, v: (r) => fRs(r.margin) }, { h: 'Per delivered', n: 1, v: (r) => r.dl ? fRs(r.margin / r.dl) : '-' }], pr_)));
+    // per month
+    const byM = {};
+    rows.forEach((r) => { const k = month(r.od || r.hd); const x = byM[k] || (byM[k] = { k, orders: 0, dl: 0, rev: 0, margin: 0, back: 0, pr: 0 }); if (r.pl.pr) { x.pr += r.pl.cogs + r.pl.post + r.pl.pack; return; } x.orders++; if (r.pl.done) { x.dl++; x.rev += r.pl.rev; x.margin += r.pl.margin; } if (r.pl.back) x.back += r.pl.post + r.pl.pack; });
+    const mrows = Object.values(byM).sort((a, b) => b.k.localeCompare(a.k));
+    mrows.forEach((x) => { const sp = D.meta && D.meta.ok ? sum(D.meta.days.filter((d) => month(d.d) === x.k), (d) => d.spend) : null; x.ads = sp != null ? sp : adTarget * x.dl; x.adReal = sp != null; x.net = x.margin - x.ads - x.back - x.pr; x.target = x.dl * (adTarget); });
+    w.append(sec('By month', 'Ads use real Meta spend for the month when connected, else Rs ' + fInt(adTarget) + ' per delivered order. Fixed costs are in at Rs ' + fInt(M.fixed_per_order) + ' per order (Rs ' + fInt(M.fixed_per_month) + ' a month at plan volume).',
+      table([{ h: 'Month', v: (r) => fMon(r.k) }, { h: 'Orders', n: 1, v: (r) => fInt(r.orders) }, { h: 'Delivered', n: 1, v: (r) => fInt(r.dl) }, { h: 'Delivered sales', n: 1, v: (r) => fRs(r.rev) }, { h: 'Ads', n: 1, v: (r) => [fRs(r.ads), r.adReal ? 'Meta, target ' + fRs(r.target) : 'target'] }, { h: 'Returns', n: 1, v: (r) => fRs(r.back) }, { h: 'PR parcels', n: 1, v: (r) => fRs(r.pr) }, { h: 'Profit', n: 1, v: (r) => el('span', 'tag ' + (r.net < 0 ? 'bad' : 'ok'), fRs(r.net)) }], mrows)));
+    // per order
+    const ocols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Status', v: (r) => r.pl.pr ? el('span', 'tag', 'PR') : tag(r.st) }, { h: 'Sale', n: 1, v: (r) => fRs(r.pl.rev) }, { h: 'Product', n: 1, v: (r) => r.pl.missing ? 'No cost' : fRs(r.pl.cogs) }, { h: 'PostEx', n: 1, v: (r) => [fRs(r.pl.post), r.pl.postEst ? 'contract est.' : 'billed'] }, { h: 'Fees', n: 1, v: (r) => fRs(r.pl.pf) }, { h: 'Commission', n: 1, v: (r) => r.pl.comm ? [fRs(r.pl.comm), r.pl.inf.join(', ')] : '-' }, { h: 'Before ads', n: 1, v: (r) => fRs(r.pl.margin) }, { h: 'After ads', n: 1, v: (r) => { const v = r.pl.margin - (r.pl.pr || r.pl.back ? 0 : ad); return el('span', 'tag ' + (v < 0 ? 'bad' : 'ok'), fRs(v)); } }];
+    w.append(sec('Every order', 'Orders still moving use the contract cost until PostEx bills them. Returns keep only the PostEx and packing cost. PR parcels are a marketing cost.',
+      tools('All orders with their costs.', csvBtn('tawaana-profit-by-order.csv', ocols, rows)),
+      table(ocols, [...rows].sort((a, b) => (b.od || b.hd || '').localeCompare(a.od || a.hd || '')), { limit: 20 })));
+    return w;
+  }
+
+  // ---------- Influencers ----------
+  function influencers() {
+    const w = el('div'), M = D.app.cfg.model || {};
+    const all = D.parcels.filter((p) => p.kind === 'sale' && (p.codes || []).some(isInf));
+    const by = {};
+    all.forEach((p) => { (p.codes || []).filter(isInf).forEach((c) => { const k = c.toUpperCase(); const x = by[k] || (by[k] = { k, orders: 0, dl: 0, moving: 0, back: 0, sales: 0, owed: 0 }); x.orders++; const goods = p.sub != null ? p.sub : (p.total || 0) - (p.ship || 0); if (p.st === 'delivered') { x.dl++; x.sales += goods; x.owed += goods * (M.influencer_commission_pct || 0); } else if (p.st === 'returned' || p.st === 'returning') x.back++; else x.moving++; }); });
+    const rows = Object.values(by).sort((a, b) => b.owed - a.owed || b.orders - a.orders);
+    w.append(figs([{ l: 'Codes used', v: rows.length }, { l: 'Orders with a code', v: all.length }, { l: 'Delivered', v: sum(rows, (r) => r.dl) }, { l: 'Sales delivered', v: sum(rows, (r) => r.sales), f: fK }, { l: 'Commission owed', v: sum(rows, (r) => r.owed), f: fRs, hot: true, sub: fPct(M.influencer_commission_pct) + ' of product value, delivered only' }]));
+    const cols = [{ h: 'Code', mono: 1, v: (r) => r.k }, { h: 'Orders', n: 1, v: (r) => fInt(r.orders) }, { h: 'Delivered', n: 1, v: (r) => fInt(r.dl) }, { h: 'Still moving', n: 1, v: (r) => fInt(r.moving) }, { h: 'Returned', n: 1, v: (r) => fInt(r.back) }, { h: 'Sales delivered', n: 1, v: (r) => fRs(r.sales) }, { h: 'Commission owed', n: 1, v: (r) => fRs(r.owed) }];
+    w.append(sec('By code', 'Commission is ' + fPct(M.influencer_commission_pct) + ' of product value after discounts, without delivery, on delivered orders only. Codes PREPAID10, WELCOME10, SHUKRIYA10 and PR gifts are not influencer codes.',
+      rows.length ? tools('For the monthly payout.', csvBtn('tawaana-influencer-commission.csv', cols, rows)) : null,
+      rows.length ? table(cols, rows) : empty('No influencer code used yet', ' Orders show here once a customer checks out with one of the 15 codes.')));
+    const ocols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Code', mono: 1, v: (r) => r.codes.filter(isInf).join(', ') }, { h: 'Ordered', v: (r) => fD(r.od || r.hd) }, { h: 'Status', v: (r) => tag(r.st) }, { h: 'Product value', n: 1, v: (r) => fRs(r.sub) }, { h: 'Commission', n: 1, v: (r) => r.st === 'delivered' ? fRs((r.sub || 0) * (M.influencer_commission_pct || 0)) : 'When delivered' }];
+    if (all.length) w.append(sec('Orders with a code', null, table(ocols, [...all].sort((a, b) => (b.od || '').localeCompare(a.od || '')))));
+    return w;
+  }
+
+  // ---------- PayFast ----------
+  function payfast() {
+    const w = el('div'), M = D.app.cfg.model || {};
+    const rate = (M.payfast_fee_pct || 0) + (M.shopify_third_party_fee_pct || 0);
+    const pf = (D.payfast || []).map((o) => { const ok = o.tx.filter((t) => t.st === 'SUCCESS' && (t.kind === 'SALE' || t.kind === 'CAPTURE')); const ref = o.tx.filter((t) => t.st === 'SUCCESS' && t.kind === 'REFUND'); const paid = sum(ok, (t) => t.amt) - sum(ref, (t) => t.amt); const p = D.parcels.find((x) => x.o === o.o); return { ...o, paid, refunded: sum(ref, (t) => t.amt), failed: o.tx.filter((t) => t.st !== 'SUCCESS').length, pfee: paid * (M.payfast_fee_pct || 0), sfee: paid * (M.shopify_third_party_fee_pct || 0), st: p ? p.st : null, at: (ok[0] || {}).at || o.d }; });
+    const paid = pf.filter((o) => o.paid > 0);
+    const allSales = D.parcels.filter((p) => p.kind === 'sale' && p.st !== 'cancelled').length + 0;
+    w.append(figs([{ l: 'Paid by PayFast', v: paid.length, sub: allSales ? fPct(paid.length / allSales) + ' of orders' : null }, { l: 'Taken by card', v: sum(paid, (o) => o.paid), f: fK }, { l: 'PayFast fee', v: sum(paid, (o) => o.pfee), f: fRs, sub: fPct(M.payfast_fee_pct) + ' assumed' }, { l: 'Shopify fee', v: sum(paid, (o) => o.sfee), f: fRs, sub: fPct(M.shopify_third_party_fee_pct) + ' on outside gateways' }, { l: 'Should reach the bank', v: sum(paid, (o) => o.paid * (1 - rate)), f: fK, hot: true }, { l: 'Failed or pending tries', v: sum(pf, (o) => o.failed), alert: sum(pf, (o) => o.failed) > 0 }]));
+    const cols = [{ h: 'Order', v: (r) => r.o }, { h: 'Paid on', v: (r) => fD(r.at) }, { h: 'Discount', v: (r) => r.codes.join(', ') || '-' }, { h: 'Taken', n: 1, v: (r) => fRs(r.paid) }, { h: 'Refunded', n: 1, v: (r) => r.refunded ? fRs(r.refunded) : '-' }, { h: 'PayFast fee', n: 1, v: (r) => fRs(r.pfee) }, { h: 'Shopify fee', n: 1, v: (r) => fRs(r.sfee) }, { h: 'Net', n: 1, v: (r) => fRs(r.paid - r.pfee - r.sfee) }, { h: 'Parcel', v: (r) => r.st ? tag(r.st) : '-' }];
+    w.append(sec('PayFast orders', 'From the PayFast transactions on each Shopify order. Fees use the rates in the model until PayFast settlement data is connected. Match the net against PayFast payouts in the bank.',
+      tools('For PayFast reconciliation.', csvBtn('tawaana-payfast.csv', cols, pf)),
+      pf.length ? table(cols, [...pf].sort((a, b) => (b.at || '').localeCompare(a.at || ''))) : empty('No PayFast payments yet', null)));
+    const notZero = paid.map((o) => D.parcels.find((p) => p.o === o.o)).filter((p) => p && (p.cod || 0) > 0);
+    w.append(sec('Prepaid but PostEx will collect', 'PayFast orders where PostEx still shows a COD amount. The customer would pay twice.',
+      notZero.length ? table([{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'PostEx COD', n: 1, v: (r) => fRs(r.cod) }], notZero) : empty('All clear', ' Every PayFast order is booked at COD 0.', true)));
     return w;
   }
 

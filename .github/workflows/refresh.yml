@@ -28,6 +28,9 @@ jobs:
           SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
           POSTEX_TOKEN: ${{ secrets.POSTEX_TOKEN }}
           DASH_PASSWORD: ${{ secrets.DASH_PASSWORD }}
+          META_TOKEN: ${{ secrets.META_TOKEN }}
+          META_AD_ACCOUNT: ${{ secrets.META_AD_ACCOUNT }}
+          COSTING_JSON: ${{ secrets.COSTING_JSON }}
         run: python refresh/refresh.py
       - name: Commit the encrypted files
         run: |

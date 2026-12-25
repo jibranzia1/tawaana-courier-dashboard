@@ -18,3 +18,8 @@ Password-protected dashboard for Tawaana's PostEx deliveries: what needs action 
 | `GMAIL_APP_PASSWORD` | Gmail app password for jibranzia1@gmail.com, used to send the daily orders email |
 
 `SHOPIFY_TOKEN` can replace the client ID and secret if an Admin API token exists.
+
+## Profit, Influencers and PayFast tabs (26 Dec 2026)
+- Product costs, PostEx contract rates and the margin model are NOT in this repo. They come from the `COSTING_JSON` repository secret and only travel inside the encrypted data file.
+- Meta ad spend is optional: secrets `META_TOKEN` (ads_read) and `META_AD_ACCOUNT`. Until then the Profit tab uses the model's ad target.
+- PayFast fees are estimated from the model rates until PayFast settlement data is connected.

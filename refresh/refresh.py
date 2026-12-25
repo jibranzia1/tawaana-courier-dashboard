@@ -9,6 +9,10 @@ Secrets (GitHub Actions repository secrets, never in this repo):
   or SHOPIFY_TOKEN                            an Admin API token, if one exists
   POSTEX_TOKEN                                PostEx merchant API token
   DASH_PASSWORD                               password that opens the dashboard
+  META_TOKEN (optional)                       Meta Marketing API token with ads_read on the Tawaana ad account
+  META_AD_ACCOUNT (optional)                  the Tawaana ad account, act_...
+  COSTING_JSON (optional)                     product costs, PostEx contract and margin model as JSON; kept out of
+                                              this public repo and only shipped inside the encrypted data file
 DEMO=1 runs on generated sample data (for testing the page without secrets).
 """
 import base64, difflib, json, os, re, sys, time, zlib
@@ -90,12 +94,15 @@ ORDERS_Q = """query($q: String!, $after: String) {
   orders(first: 100, after: $after, query: $q, sortKey: CREATED_AT) {
     pageInfo { hasNextPage endCursor }
     nodes {
-      name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus paymentGatewayNames test
+      name createdAt cancelledAt displayFinancialStatus displayFulfillmentStatus paymentGatewayNames test tags discountCodes
       currentTotalPriceSet { shopMoney { amount } }
+      currentSubtotalPriceSet { shopMoney { amount } }
+      totalDiscountsSet { shopMoney { amount } }
+      transactions(first: 10) { gateway kind status processedAt amountSet { shopMoney { amount } } }
       totalOutstandingSet { shopMoney { amount } }
       totalShippingPriceSet { shopMoney { amount } }
       shippingAddress { city province }
-      lineItems(first: 30) { nodes { title variantTitle sku currentQuantity
+      lineItems(first: 30) { nodes { title variantTitle sku currentQuantity originalUnitPriceSet { shopMoney { amount } }
         variant { id inventoryItem { measurement { weight { unit value } } } } } }
       fulfillments(first: 5) { createdAt deliveredAt displayStatus status trackingInfo(first: 1) { company number } }
     }
@@ -131,7 +138,7 @@ def order_rows(raw):
     for o in raw:
         if o.get("test"):
             continue
-        kg, missing, items, nw = 0.0, 0, [], []
+        kg, missing, items, nw, skus = 0.0, 0, [], [], []
         for li in (o.get("lineItems") or {}).get("nodes") or []:
             q = li.get("currentQuantity") or 0
             if not q:
@@ -142,9 +149,16 @@ def order_rows(raw):
                 missing += 1
                 nw.append(((li.get("title") or "") + ((" " + li["variantTitle"]) if li.get("variantTitle") and li["variantTitle"] != "Default Title" else "")).strip())
             kg += q * k
+            skus.append([li.get("sku") or "", q, float(((li.get("originalUnitPriceSet") or {}).get("shopMoney") or {}).get("amount") or 0)])
             items.append("%dx %s%s" % (q, li.get("title") or "", (" " + li["variantTitle"]) if li.get("variantTitle") and li["variantTitle"] != "Default Title" else ""))
         gw = ", ".join(o.get("paymentGatewayNames") or [])
-        cod = bool(re.search(r"cash|cod|manual", gw, re.I))
+        outstanding = money(o.get("totalOutstandingSet"))
+        # an order added by hand with "payment due later" has no gateway but money outstanding: that is COD too
+        cod = bool(re.search(r"cash|cod", gw, re.I)) or (not gw and outstanding > 0)
+        tags = [t for t in (o.get("tags") or []) if t in ("PR", "Personal", "HOLD") or t.upper().startswith("TEST")]
+        kind = "test" if any(t.upper().startswith("TEST") for t in tags) else "pr" if "PR" in tags else "personal" if "Personal" in tags else "sale"
+        pf = [dict(at=iso(ts(t.get("processedAt"))), amt=money(t.get("amountSet")), st=t.get("status"), kind=t.get("kind"))
+              for t in (o.get("transactions") or []) if re.search(r"payfast", t.get("gateway") or "", re.I)]
         fs = [f for f in (o.get("fulfillments") or []) if f.get("status") not in ("CANCELLED", "ERROR", "FAILURE")]
         f = fs[0] if fs else {}
         ti = ((f.get("trackingInfo") or [{}]) or [{}])[0] if f else {}
@@ -152,7 +166,9 @@ def order_rows(raw):
         rows.append(dict(
             o=o["name"], created=ts(o["createdAt"]), cancelled=ts(o.get("cancelledAt")), fin=o.get("displayFinancialStatus"),
             ful=o.get("displayFulfillmentStatus"), gw=gw, cod=cod, total=money(o.get("currentTotalPriceSet")),
-            outstanding=money(o.get("totalOutstandingSet")), ship=money(o.get("totalShippingPriceSet")),
+            outstanding=outstanding, ship=money(o.get("totalShippingPriceSet")),
+            sub=money(o.get("currentSubtotalPriceSet")), disc=money(o.get("totalDiscountsSet")),
+            codes=[c for c in (o.get("discountCodes") or []) if c], kind=kind, skus=skus, pf=pf,
             city=(addr.get("city") or "").strip(), prov=addr.get("province"), kg=round(kg, 3), wmiss=missing, nw=nw, items=", ".join(items)[:140],
             f_at=ts(f.get("createdAt")), f_dl=ts(f.get("deliveredAt")), f_disp=f.get("displayStatus"),
             company=ti.get("company"), tracking=(ti.get("number") or "").strip() or None))
@@ -237,6 +253,7 @@ def px_record(d):
                 ref=str(d.get("orderRefNumber") or "").strip(), pcity=d.get("cityName"),
                 cod=num(d.get("invoicePayment")), fee=num(d.get("transactionFee")), tax=num(d.get("transactionTax")),
                 rfee=num(d.get("reversalFee")), rtax=num(d.get("reversalTax")), pw=num(d.get("actualWeight")),
+                otype=str(d.get("orderType") or d.get("orderTypeName") or d.get("serviceType") or "").strip() or None,
                 upfront=num(d.get("upfrontPayment")), reserve=num(d.get("reservePayment")), balance=num(d.get("balancePayment")))
 
 
@@ -275,6 +292,33 @@ def postex_all(token, trackings, cache, since):
             if p:
                 cache[t]["pay"] = p
     return cache, set(listed)
+
+
+# ------------------------------------------------------------------ Meta ad spend (optional)
+def meta_spend(since):
+    """Daily spend and purchases for the Tawaana ad account, or None when no token is set. Read-only."""
+    tok = os.environ.get("META_TOKEN")
+    acct = os.environ.get("META_AD_ACCOUNT")
+    if not tok or not acct:
+        return None
+    url = "https://graph.facebook.com/v21.0/%s/insights" % acct
+    params = {"access_token": tok, "level": "account", "time_increment": 1, "fields": "spend,actions",
+              "time_range": json.dumps({"since": since, "until": NOW.strftime("%Y-%m-%d")}), "limit": 500}
+    out = []
+    try:
+        while url:
+            r = requests.get(url, params=params, timeout=40)
+            if not r.ok:
+                print("Meta insights failed (%s)" % r.status_code)
+                return {"ok": False, "days": []}
+            j = r.json()
+            for x in j.get("data") or []:
+                buys = sum(float(a.get("value") or 0) for a in x.get("actions") or [] if a.get("action_type") in ("purchase", "offsite_conversion.fb_pixel_purchase"))
+                out.append(dict(d=x.get("date_start"), spend=float(x.get("spend") or 0), buys=buys))
+            url, params = (j.get("paging") or {}).get("next"), None
+    except requests.RequestException:
+        return {"ok": False, "days": []}
+    return {"ok": True, "days": out}
 
 
 # ------------------------------------------------------------------ checks
@@ -378,11 +422,13 @@ def parcel(o, t, r, near):
                 moved=r.get("moved"), due=iso(due), days=days, ontime=(st == "delivered" and dl is not None and due is not None and dl <= due),
                 judged=(st == "delivered" or (over > 0)), over=over,
                 cod=r.get("cod"), fee=r.get("fee"), tax=r.get("tax"), rfee=r.get("rfee"), rtax=r.get("rtax"), pw=r.get("pw"),
-                sw=o.get("kg"), ship=o.get("ship"), total=o.get("total"), settle=bool(pay.get("settle")), sdate=pay.get("sdate"), cpr=pay.get("cpr"),
+                sw=o.get("kg"), ship=o.get("ship"), total=o.get("total"), otype=r.get("otype"),
+                od=day(o.get("created")), sub=o.get("sub"), disc=o.get("disc"), codes=o.get("codes") or [], kind=o.get("kind") or "sale",
+                skus=o.get("skus") or [], pay="cod" if o.get("cod") else ("payfast" if o.get("pf") else "other"), settle=bool(pay.get("settle")), sdate=pay.get("sdate"), cpr=pay.get("cpr"),
                 src="postex" if r else "shopify")
 
 
-def payload(orders, parcels, actions, mism, cities, live):
+def payload(orders, parcels, actions, mism, cities, live, meta=None):
     days = {}
     for o in orders:
         k = day(o["created"])
@@ -399,9 +445,18 @@ def payload(orders, parcels, actions, mism, cities, live):
         if not o["cancelled"] and o["created"] >= NOW - dt.timedelta(days=30):
             hours[o["created"].hour] += 1
     act_n = sum(len(v) for v in actions.values()) + len(mism)
-    return dict(v=1, app=dict(as_of=NOW.strftime("%Y-%m-%d %H:%M"), since=CFG["since"], live=live, cfg=CFG, cities=len(cities), action_count=act_n),
+    cfg = dict(CFG)
+    try:
+        cfg.update(json.loads(os.environ.get("COSTING_JSON") or "{}"))
+    except ValueError:
+        print("COSTING_JSON is not valid JSON; profit figures are off")
+    return dict(v=1, app=dict(as_of=NOW.strftime("%Y-%m-%d %H:%M"), since=CFG["since"], live=live, cfg=cfg, cities=len(cities), action_count=act_n),
                 daily=sorted(days.values(), key=lambda x: x["d"]), hours=hours, parcels=parcels, actions=actions, mism=mism,
-                weights=weight_rows(orders))
+                weights=weight_rows(orders), meta=meta,
+                unshipped=[dict(o=o["o"], d=day(o["created"]), kind=o["kind"], total=o["total"], skus=o["skus"], codes=o["codes"], pay="cod" if o["cod"] else ("payfast" if o["pf"] else "other"))
+                           for o in orders if not o["cancelled"] and o["kind"] != "test" and not o["tracking"]],
+                payfast=[dict(o=o["o"], d=iso(o["created"]), tx=o["pf"], total=o["total"], disc=o["disc"], codes=o["codes"], cancelled=bool(o["cancelled"]))
+                         for o in orders if o["pf"]])
 
 
 def weight_rows(orders):
@@ -448,7 +503,8 @@ def main():
         live = {"shopify": True, "postex": bool(PX_OK) or bool(cache)}
     orders = order_rows(raw)
     parcels, actions, mism = build(orders, cache, listed, cities)
-    P = payload(orders, parcels, actions, mism, cities, live)
+    meta = None if demo else meta_spend(CFG["since"])
+    P = payload(orders, parcels, actions, mism, cities, live, meta)
     enc = encrypt_payload(P, pw)
     assert decrypt_payload(enc, pw)["app"]["as_of"] == P["app"]["as_of"]
     out = os.environ.get("OUT_DIR", ROOT)
