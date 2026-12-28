@@ -591,10 +591,13 @@
     const rev = back || pr ? 0 : (p.total || 0);
     const pf = p.pay === 'payfast' && !back ? (p.total || 0) * ((M.payfast_fee_pct || 0) + (M.shopify_third_party_fee_pct || 0)) : 0;
     const comm = inf.length && !back && !pr ? goods * (M.influencer_commission_pct || 0) : 0;
+    // 28 Dec 2026: Finance Act 2025 e-commerce tax. PostEx keeps 2% income tax + 2% sales tax of the COD it collects; on online payments the bank keeps about 1% + 2%. Overridable from COSTING_JSON model.cod_tax_pct / online_tax_pct.
+    const codTax = M.cod_tax_pct != null ? M.cod_tax_pct : 0.04, onTax = M.online_tax_pct != null ? M.online_tax_pct : 0.03;
+    const gtax = pr ? 0 : (done ? (p.cod || 0) * codTax : 0) + (p.pay === 'payfast' && !back ? (p.total || 0) * onTax : 0);
     const prod = back ? 0 : cogs;
     const pack = M.packaging_per_order || 0, fixed = M.fixed_per_order || 0;
-    const margin = rev - prod - pack - post - pf - comm - fixed;
-    return { rev, cogs: prod, post, postEst: billed == null, pf, comm, pack, fixed, margin, inf, done, back, pr, missing: isNaN(cogs) };
+    const margin = rev - prod - pack - post - pf - comm - gtax - fixed;
+    return { rev, cogs: prod, post, postEst: billed == null, pf, comm, gtax, pack, fixed, margin, inf, done, back, pr, missing: isNaN(cogs) };
   }
   const month = (s) => (s || '').slice(0, 7);
   const fMon = (k) => { const [y, m] = k.split('-'); return MON[+m - 1] + ' ' + y; };
@@ -622,7 +625,7 @@
     const per = dl.length ? dlMargin / dl.length : null;
     w.append(figs([
       { l: 'Delivered orders', v: dl.length, sub: fInt(moving.length) + ' still moving, ' + fInt(back.length) + ' returned' },
-      { l: 'Profit per delivered order', v: per, f: fRs, hot: true, sub: 'after product, packing, PostEx, fees, ads, fixed' },
+      { l: 'Profit per delivered order', v: per, f: fRs, hot: true, sub: 'after product, packing, PostEx, fees, tax, ads, fixed' },
       { l: 'Profit on delivered', v: dlMargin, f: fK, alert: dlMargin < 0 },
       { l: 'Ad cost per delivered', v: adPer, f: fRs, sub: 'target ' + fRs(adTarget) + (spend == null ? '. Meta not connected' : ''), alert: adPer != null && adPer > adTarget },
       { l: 'Returns and PR cost', v: retCost + prCost, f: fK, sub: fInt(back.length) + ' returns, ' + fInt(pr.length) + ' PR parcels' }]));
@@ -633,10 +636,11 @@
       ['PostEx, all in', dl.length ? sum(dl, (r) => r.pl.post) / dl.length : null, dl.length ? sum(dl, (r) => (contractCost(r) || {}).total || 0) / dl.length : null],
       ['PayFast and Shopify fees', dl.length ? sum(dl, (r) => r.pl.pf) / dl.length : null, null],
       ['Influencer commission', dl.length ? sum(dl, (r) => r.pl.comm) / dl.length : null, null],
+      ['Tax kept by PostEx and bank', dl.length ? sum(dl, (r) => r.pl.gtax) / dl.length : null, null],
       ['Meta ads', adPer, adTarget],
       ['Fixed costs', M.fixed_per_order, M.fixed_per_order]];
     const tcols = [{ h: 'Per delivered order', v: (r) => r[0] }, { h: 'Should be (model, contract)', n: 1, v: (r) => r[2] == null ? 'Varies by order' : fRs(r[2]) }, { h: 'Actual', n: 1, v: (r) => r[1] == null ? (r[0] === 'Meta ads' ? 'Not connected' : '-') : fRs(r[1]) }, { h: 'Gap', n: 1, v: (r) => r[1] == null || r[2] == null ? '-' : el('span', 'tag ' + (r[1] - r[2] > 1 ? 'bad' : r[1] - r[2] < -1 ? 'ok' : ''), (r[1] - r[2] > 0 ? '+' : '') + fRs(r[1] - r[2])) }];
-    w.append(sec('Should be against actual', 'Per delivered order. The model is the pricing sheet of 24 Dec: Rs ' + fInt(M.packaging_per_order) + ' packing, Rs ' + fInt(adTarget) + ' ads, Rs ' + fInt(M.fixed_per_order) + ' fixed.' + (spend == null ? ' Meta spend is not connected yet, so ads use the target.' : ' Meta spend in these dates: ' + fRs(spend) + '.'), table(tcols, lines)));
+    w.append(sec('Should be against actual', 'Per delivered order. Tax is ' + fPct(M.cod_tax_pct != null ? M.cod_tax_pct : 0.04) + ' of COD collected (2% income + 2% sales tax, kept by PostEx) and ' + fPct(M.online_tax_pct != null ? M.online_tax_pct : 0.03) + ' of online payments. The model is the pricing sheet of 24 Dec: Rs ' + fInt(M.packaging_per_order) + ' packing, Rs ' + fInt(adTarget) + ' ads, Rs ' + fInt(M.fixed_per_order) + ' fixed.' + (spend == null ? ' Meta spend is not connected yet, so ads use the target.' : ' Meta spend in these dates: ' + fRs(spend) + '.'), table(tcols, lines)));
     // per product
     const byP = {};
     sales.forEach((r) => { (r.skus || []).forEach(([sku, q]) => { const k = prodName(sku); const x = byP[k] || (byP[k] = { k, units: 0, orders: new Set(), dl: 0, rev: 0, margin: 0 }); x.units += q; x.orders.add(r.o); if (r.pl.done) { const share = (r.skus.length ? 1 / r.skus.length : 1); x.dl += share; x.rev += r.pl.rev * share; x.margin += (r.pl.margin - ad) * share; } }); });
@@ -651,7 +655,7 @@
     w.append(sec('By month', 'Ads use real Meta spend for the month when connected, else Rs ' + fInt(adTarget) + ' per delivered order. Fixed costs are in at Rs ' + fInt(M.fixed_per_order) + ' per order (Rs ' + fInt(M.fixed_per_month) + ' a month at plan volume).',
       table([{ h: 'Month', v: (r) => fMon(r.k) }, { h: 'Orders', n: 1, v: (r) => fInt(r.orders) }, { h: 'Delivered', n: 1, v: (r) => fInt(r.dl) }, { h: 'Delivered sales', n: 1, v: (r) => fRs(r.rev) }, { h: 'Ads', n: 1, v: (r) => [fRs(r.ads), r.adReal ? 'Meta, target ' + fRs(r.target) : 'target'] }, { h: 'Returns', n: 1, v: (r) => fRs(r.back) }, { h: 'PR parcels', n: 1, v: (r) => fRs(r.pr) }, { h: 'Profit', n: 1, v: (r) => el('span', 'tag ' + (r.net < 0 ? 'bad' : 'ok'), fRs(r.net)) }], mrows)));
     // per order
-    const ocols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Status', v: (r) => r.pl.pr ? el('span', 'tag', 'PR') : tag(r.st) }, { h: 'Sale', n: 1, v: (r) => fRs(r.pl.rev) }, { h: 'Product', n: 1, v: (r) => r.pl.missing ? 'No cost' : fRs(r.pl.cogs) }, { h: 'PostEx', n: 1, v: (r) => [fRs(r.pl.post), r.pl.postEst ? 'contract est.' : 'billed'] }, { h: 'Fees', n: 1, v: (r) => fRs(r.pl.pf) }, { h: 'Commission', n: 1, v: (r) => r.pl.comm ? [fRs(r.pl.comm), r.pl.inf.join(', ')] : '-' }, { h: 'Before ads', n: 1, v: (r) => fRs(r.pl.margin) }, { h: 'After ads', n: 1, v: (r) => { const v = r.pl.margin - (r.pl.pr || r.pl.back ? 0 : ad); return el('span', 'tag ' + (v < 0 ? 'bad' : 'ok'), fRs(v)); } }];
+    const ocols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Status', v: (r) => r.pl.pr ? el('span', 'tag', 'PR') : tag(r.st) }, { h: 'Sale', n: 1, v: (r) => fRs(r.pl.rev) }, { h: 'Product', n: 1, v: (r) => r.pl.missing ? 'No cost' : fRs(r.pl.cogs) }, { h: 'PostEx', n: 1, v: (r) => [fRs(r.pl.post), r.pl.postEst ? 'contract est.' : 'billed'] }, { h: 'Fees', n: 1, v: (r) => fRs(r.pl.pf) }, { h: 'Commission', n: 1, v: (r) => r.pl.comm ? [fRs(r.pl.comm), r.pl.inf.join(', ')] : '-' }, { h: 'Tax', n: 1, v: (r) => r.pl.gtax ? fRs(r.pl.gtax) : '-' }, { h: 'Before ads', n: 1, v: (r) => fRs(r.pl.margin) }, { h: 'After ads', n: 1, v: (r) => { const v = r.pl.margin - (r.pl.pr || r.pl.back ? 0 : ad); return el('span', 'tag ' + (v < 0 ? 'bad' : 'ok'), fRs(v)); } }];
     w.append(sec('Every order', 'Orders still moving use the contract cost until PostEx bills them. Returns keep only the PostEx and packing cost. PR parcels are a marketing cost.',
       tools('All orders with their costs.', csvBtn('tawaana-profit-by-order.csv', ocols, rows)),
       table(ocols, [...rows].sort((a, b) => (b.od || b.hd || '').localeCompare(a.od || a.hd || '')), { limit: 20 })));
