@@ -561,13 +561,15 @@
   const PARTS = (sku) => {
     const s = String(sku || '').toUpperCase().replace(/^TW-/, '');
     if (s === 'SET-STARTER') return ['TAWA-13', 'PAN-24'];
+    const st = /^SET-STARTER-(\d+)-(\d+)$/.exec(s);
+    if (st) return ['TAWA-' + st[1], 'PAN-' + st[2]];
     const k = /^SET-KIT-T(\d+)-P(\d+)-H(\d+)$/.exec(s);
     if (k) return ['TAWA-' + k[1], 'PAN-' + k[2], 'HOT-' + k[3]];
     return [s];
   };
   const unitCost = (sku) => { const c = D.app.cfg.product_cost || {}; let t = 0; for (const p of PARTS(sku)) { if (c[p] == null) return null; t += c[p]; } return t; };
   const BIG = (sku) => /SET-STARTER|SET-KIT/i.test(sku || '');
-  const prodName = (sku) => { const s = String(sku || '').toUpperCase().replace(/^TW-/, ''); if (s === 'SET-STARTER') return 'Starter set'; if (/^SET-KIT/.test(s)) return 'Jahez set'; const m = /^(TAWA|PAN|HOT)-(\d+)$/.exec(s); if (m) return { TAWA: 'Tawa ', PAN: 'Fry pan ', HOT: 'Hot plate ' }[m[1]] + m[2] + (m[1] === 'PAN' ? 'cm' : '"'); if (s === 'TURNER') return 'Turner'; return sku || 'No SKU'; };
+  const prodName = (sku) => { const s = String(sku || '').toUpperCase().replace(/^TW-/, ''); if (/^SET-STARTER/.test(s)) return 'Starter set'; if (/^SET-KIT/.test(s)) return 'Jahez set'; const m = /^(TAWA|PAN|HOT)-(\d+)$/.exec(s); if (m) return { TAWA: 'Tawa ', PAN: 'Fry pan ', HOT: 'Hot plate ' }[m[1]] + m[2] + (m[1] === 'PAN' ? 'cm' : '"'); if (s === 'TURNER') return 'Turner'; return sku || 'No SKU'; };
   function contractCost(p) {
     const k = D.app.cfg.contract; if (!k) return null;
     const kg = Math.max(1, Math.ceil(((p.pw || p.sw || 0.5) - 1e-9)));
