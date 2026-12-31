@@ -1,0 +1,37 @@
+name: Sync delivery status to Shopify
+
+# Planned: 10:13 AM and 7:13 PM PKT (cron "13 5,14 * * *"). The schedule stays off until the Shopify app has
+# write_fulfillments + write_orders and a manual dry run looks right. A manual run is a dry run by default.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: show what would change, change nothing"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: status-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.3 cryptography==43.0.3
+      - name: Mark delivered / returning / not picked up in Shopify from PostEx
+        env:
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
+          POSTEX_TOKEN: ${{ secrets.POSTEX_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+        run: python sync/status_sync.py
