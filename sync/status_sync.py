@@ -101,6 +101,10 @@ def main():
                 done["waiting"] += 1
                 continue
             st = r["st"]
+            if DRY and st != "delivered":
+                print("STATUS %s | %s | last scan: %s | moved %s | booked %s | picked %s | attempts %s %s" % (
+                    o["name"], st, r.get("last"), (r.get("moved") or "")[:16], (r.get("booked") or "")[:16],
+                    (r.get("picked") or "-")[:16], r.get("att") or 0, r.get("why") or ""))
             if st == "delivered":
                 when = r.get("delivered") or R.NOW.isoformat()
                 ev = {"fulfillmentId": f["id"], "status": "DELIVERED", "happenedAt": when, "message": "PostEx: delivered"}
