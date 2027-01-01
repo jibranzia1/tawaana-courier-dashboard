@@ -407,6 +407,31 @@ def build(orders, px, listed, cities):
     return parcels, actions, mism
 
 
+def add_workdays(d, n):
+    """d + n working days (Sunday is not a working day), at 23:59 of the last day."""
+    while n > 0:
+        d += dt.timedelta(days=1)
+        if d.weekday() != 6:
+            n -= 1
+    return d.replace(hour=23, minute=59, second=0, microsecond=0)
+
+
+def workdays_between(a, b):
+    """Working days after a's date up to and including b's date (Sundays skipped)."""
+    if not a or not b or b.date() <= a.date():
+        return 0
+    n, d = 0, a.date()
+    while d < b.date():
+        d += dt.timedelta(days=1)
+        if d.weekday() != 6:
+            n += 1
+    return n
+
+
+def promise_days(g):
+    return CFG["promise_days_near" if g == "near" else "promise_days_far"]
+
+
 def parcel(o, t, r, near):
     r = r or {}
     hd_dt = o.get("f_at") or ts(r.get("booked")) or o.get("created")
@@ -415,12 +440,15 @@ def parcel(o, t, r, near):
     g = "near" if pcity in near else "far"
     st = r.get("st") or ("delivered" if o.get("f_dl") else "unknown")
     dl = ts(r.get("delivered")) or (o.get("f_dl") if not r else None)
-    due = (hd_dt.replace(hour=23, minute=59) + dt.timedelta(days=CFG["promise_days_near" if g == "near" else "promise_days_far"])) if hd_dt else None
-    days = (dl.date() - hd_dt.date()).days if (dl and hd_dt and st == "delivered") else None
-    over = max(0, (NOW - due).days + 1) if (due and st in ("in_transit", "awaiting_pickup", "returning") and NOW > due) else 0
+    # Promise clock starts at PostEx's pickup scan (Jibran, 1 Jan 2027): 2 working days near Gujranwala/Lahore,
+    # 4 elsewhere (Karachi etc.); Sundays don't count. A parcel not yet picked up has no due date.
+    pk_dt = ts(r.get("picked"))
+    due = add_workdays(pk_dt, promise_days(g)) if pk_dt else None
+    days = workdays_between(pk_dt, dl) if (dl and pk_dt and st == "delivered") else None
+    over = workdays_between(due, NOW) if (due and st in ("in_transit", "returning") and NOW > due) else 0
     pay = r.get("pay") or {}
     return dict(o=o["o"], t=t, city=(pcity or "").title() or "(blank)", g=g, hd=day(hd_dt), bk=r.get("booked"),
-                pk=r.get("picked"), dl=iso(dl), rt=r.get("returned"), st=st, att=r.get("att"), why=r.get("why"), last=r.get("last") or r.get("raw"),
+                pk=r.get("picked"), dl=iso(dl), wd=promise_days(g), rt=r.get("returned"), st=st, att=r.get("att"), why=r.get("why"), last=r.get("last") or r.get("raw"),
                 moved=r.get("moved"), due=iso(due), days=days, ontime=(st == "delivered" and dl is not None and due is not None and dl <= due),
                 judged=(st == "delivered" or (over > 0)), over=over,
                 cod=r.get("cod"), fee=r.get("fee"), tax=r.get("tax"), rfee=r.get("rfee"), rtax=r.get("rtax"), pw=r.get("pw"),

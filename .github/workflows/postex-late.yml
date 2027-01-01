@@ -1,0 +1,34 @@
+name: PostEx late report
+
+# 10:17 AM PKT (05:17 UTC), Monday to Saturday. GitHub can start scheduled runs late.
+# A manual run is a TEST by default: it emails the owner only.
+on:
+  schedule:
+    - cron: "17 5 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Test run: email the owner only"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests==2.32.3 cryptography==43.0.3
+      - name: Email late and not-picked-up parcels to PostEx
+        env:
+          POSTEX_TOKEN: ${{ secrets.POSTEX_TOKEN }}
+          POSTEX_REPORT_TO: ${{ secrets.POSTEX_REPORT_TO }}
+          ZOHO_MAIL_PASSWORD: ${{ secrets.ZOHO_MAIL_PASSWORD }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+        run: python report/postex_late.py

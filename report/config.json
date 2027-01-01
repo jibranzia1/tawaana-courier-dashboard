@@ -1,0 +1,7 @@
+{
+  "lookback_days": 30,
+  "from": "info@tawaana.com",
+  "cc": "jibranzia1@gmail.com",
+  "to_name": "Sher Zaman",
+  "smtp_host": "smtp.zoho.com"
+}

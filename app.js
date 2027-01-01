@@ -258,7 +258,7 @@
   }
 
   // ---------- state ----------
-  const TABS = [['todo', 'To do'], ['overview', 'Overview'], ['late', 'Late parcels'], ['cities', 'Speed by city'], ['returns', 'Returns'], ['pickups', 'Pickups'], ['costs', 'Costs'], ['bills', 'Bills'], ['money', 'Money'], ['profit', 'Profit'], ['influencers', 'Influencers'], ['payfast', 'PayFast']];
+  const TABS = [['todo', 'To do'], ['overview', 'Overview'], ['due', 'Delivery due'], ['late', 'Late parcels'], ['cities', 'Speed by city'], ['returns', 'Returns'], ['pickups', 'Pickups'], ['costs', 'Costs'], ['bills', 'Bills'], ['money', 'Money'], ['profit', 'Profit'], ['influencers', 'Influencers'], ['payfast', 'PayFast']];
   const RANGED = new Set(['overview', 'cities', 'returns', 'costs', 'profit']);
   const RANGES = ['7', '30', '60', 'all'];
   const st = { tab: 'todo', r: '30' };
@@ -285,7 +285,7 @@
     const fr = $('fresh'); fr.replaceChildren(el('span', 'pulse'), 'Checked ' + fD(as) + (D.app.live && D.app.live.postex === false ? '. PostEx did not answer' : ''));
     fr.classList.toggle('is-stale', age > 14 || (D.app.live && D.app.live.postex === false));
     const tabs = $('tabs'); tabs.querySelectorAll('.tab').forEach((b) => b.remove());
-    const counts = { todo: D.app.action_count, late: lateRows().length };
+    const counts = { todo: D.app.action_count, due: dueRows().filter((p) => p.over > 0).length, late: lateRows().length };
     TABS.forEach(([k, lab]) => {
       const b = el('button', 'tab'); b.type = 'button'; b.setAttribute('role', 'tab'); b.id = 't-' + k; b.append(lab);
       if (counts[k] != null) b.append(el('span', 'count', counts[k] ? String(counts[k]) : ''));
@@ -313,7 +313,7 @@
       $('range-say').append(el('b', null, fInt(n) + ' parcels'), st.r === 'all' ? ' since ' + fD(D.app.since) : ' handed to PostEx in the last ' + st.r + ' days');
     }
     charts.length = 0;
-    const m = $('main'); const P = { todo, overview, late, cities, returns, pickups, costs, bills, money, profit, influencers, payfast }[st.tab]();
+    const m = $('main'); const P = { todo, overview, due, late, cities, returns, pickups, costs, bills, money, profit, influencers, payfast }[st.tab]();
     P.classList.add('panel-tab'); if (!rangeOnly) P.classList.add('enter');
     m.replaceChildren(P);
     requestAnimationFrame(() => { drawCharts(); placeAll(firstRender); firstRender = false; });
@@ -429,12 +429,36 @@
     return w;
   }
 
+  // ---------- Delivery due ----------
+  // Promise clock = PostEx pickup scan + 2 working days (near Gujranwala/Lahore) or 4 (Karachi and other cities); Sundays skipped.
+  const todayK = () => D.app.as_of.slice(0, 10);
+  function dueRows() { return D.parcels.filter((p) => ['in_transit', 'returning', 'awaiting_pickup'].includes(p.st)); }
+  function due() {
+    const all = dueRows(), w = el('div'), t = todayK();
+    const picked = all.filter((p) => p.due).sort((a, b) => (b.over - a.over) || String(a.due).localeCompare(String(b.due)));
+    const notPicked = all.filter((p) => !p.due).sort((a, b) => String(a.bk).localeCompare(String(b.bk)));
+    const lateN = picked.filter((p) => p.over > 0), today = picked.filter((p) => !p.over && String(p.due).slice(0, 10) === t);
+    w.append(figs([{ l: 'Late, PostEx', v: lateN.length, alert: lateN.length > 0 }, { l: 'Due today', v: today.length }, { l: 'On the way, in time', v: picked.length - lateN.length - today.length }, { l: 'Not picked up yet', v: notPicked.length, alert: notPicked.some((p) => p.bk && p.bk.slice(0, 10) < t) }]));
+    const when = (r) => r.over > 0 ? el('span', 'tag bad', 'Late ' + days(r.over)) : String(r.due).slice(0, 10) === t ? el('span', 'tag warn', 'Due today') : el('span', 'tag ok', 'On time');
+    const cols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Picked up', v: (r) => fD(r.pk) },
+      { h: 'Due', v: (r) => [fD(r.due), (r.wd || '') + ' working days'] }, { h: 'Delivery', v: (r) => when(r) }, { h: 'Last scan', v: (r) => [r.last || '-', r.moved ? 'at ' + fD(r.moved) : ''] }];
+    const pxCols = [{ h: 'Tracking', v: (r) => r.t }, { h: 'Order', v: (r) => r.o }, { h: 'City', v: (r) => r.city }, { h: 'Picked up', v: (r) => r.pk }, { h: 'Due by', v: (r) => r.due },
+      { h: 'Working days late', v: (r) => r.over }, { h: 'Last scan', v: (r) => r.last }, { h: 'Last moved', v: (r) => r.moved }];
+    w.append(sec('Every parcel on the way, by due date', 'Due = PostEx pickup + 2 working days near Gujranwala and Lahore, 4 for Karachi and other cities. Sundays do not count. Late ones first.',
+      tools('The PostEx file has tracking, city, dates and last scan only: no customer names or phones.', csvBtn('tawaana-late-for-postex.csv', pxCols, lateN), csvBtn('tawaana-delivery-due.csv', cols, picked)),
+      picked.length ? table(cols, picked) : empty('Nothing on the way', ' No picked-up parcel is waiting for delivery.', true)));
+    const npCols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Booked', v: (r) => fD(r.bk) }, { h: 'Last scan', v: (r) => r.last || '-' }];
+    w.append(sec('Booked, not picked up yet', 'No due date until the rider scans it. Anything booked before today should have been collected.',
+      notPicked.length ? table(npCols, notPicked) : empty('All collected', ' Every booked parcel has a pickup scan.', true)));
+    return w;
+  }
+
   // ---------- Late ----------
   function lateRows() { return D.parcels.filter((p) => ['in_transit', 'awaiting_pickup', 'returning'].includes(p.st) && p.over > 0).sort((a, b) => b.over - a.over); }
   function late() {
     const rows = lateRows(), w = el('div');
     w.append(figs([{ l: 'Past promise', v: rows.length, alert: rows.length > 0 }, { l: 'COD at stake', v: sum(rows, (p) => p.cod), f: fK, hot: rows.length > 0 }, { l: 'Average late by', v: rows.length ? sum(rows, (p) => p.over) / rows.length : null, f: (v) => v == null ? '-' : v.toFixed(1) + 'd' }, { l: 'Already returning', v: rows.filter((p) => p.st === 'returning').length }]));
-    const cols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Handed over', v: (r) => fD(r.hd) }, { h: 'Status', v: (r) => [tag(r.st), r.last] },
+    const cols = [{ h: 'Order', v: (r) => [r.o, r.city] }, { h: 'Tracking', mono: 1, v: (r) => r.t }, { h: 'Picked up', v: (r) => fD(r.pk) }, { h: 'Due', v: (r) => fD(r.due) }, { h: 'Status', v: (r) => [tag(r.st), r.last] },
       { h: 'Attempts', n: 1, v: (r) => r.att ?? '-' }, { h: 'Reason', v: (r) => why(r.why) }, { h: 'Late by', n: 1, v: (r) => days(r.over) }, { h: 'COD', n: 1, v: (r) => fRs(r.cod) }];
     w.append(sec('Still out after the promise', 'Latest first. Call these customers before PostEx sends the parcel back.',
       tools('One row per parcel, for the call list.', csvBtn('tawaana-late-parcels.csv', cols, rows)),
