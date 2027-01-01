@@ -27,6 +27,9 @@ jobs:
       - run: pip install requests==2.32.3 cryptography==43.0.3
       - name: Email late and not-picked-up parcels to PostEx
         env:
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          SHOPIFY_TOKEN: ${{ secrets.SHOPIFY_TOKEN }}
           POSTEX_TOKEN: ${{ secrets.POSTEX_TOKEN }}
           POSTEX_REPORT_TO: ${{ secrets.POSTEX_REPORT_TO }}
           ZOHO_MAIL_PASSWORD: ${{ secrets.ZOHO_MAIL_PASSWORD }}

@@ -1,6 +1,6 @@
 """Tawaana: daily late-parcel report for PostEx.
 
-Reads every parcel booked in PostEx in the last LOOKBACK_DAYS (PostEx API only, no Shopify), and lists:
+Reads every parcel shipped in the last LOOKBACK_DAYS (tracking numbers from Shopify, read-only; status from PostEx), and lists:
   - Late: picked up, not delivered, and past the promise. Promise = pickup scan + 2 working days for cities near
     Gujranwala (incl. Lahore) or 4 working days for Karachi and everywhere else. Sundays are not working days.
   - Not picked up: booked before today and still without a pickup scan.
@@ -33,16 +33,23 @@ OPEN = ("in_transit", "returning", "awaiting_pickup")
 def rows():
     tok = os.environ["POSTEX_TOKEN"]
     since = (R.NOW - dt.timedelta(days=CFG["lookback_days"])).date().isoformat()
+    # PostEx's get-all-order returns nothing for this account, so tracking numbers come from Shopify
+    # (read-only) and PostEx's list, and every open one is tracked one by one.
+    shop = [o for o in R.order_rows(R.shopify_orders(since)) if o["tracking"] and not o["cancelled"]]
     listed = R.px_list(tok, since)
     first = {t: R.px_record(d) for t, d in listed.items()}
-    todo = [t for t, r in first.items() if r["st"] in OPEN or r["st"] == "in_transit"]
+    todo = sorted({o["tracking"] for o in shop if not o.get("f_dl")} | {t for t, r in first.items() if r["st"] in OPEN})
+    print("Parcels checked: %d (Shopify %d, PostEx list %d)" % (len(todo), len(shop), len(listed)))
     with ThreadPoolExecutor(8) as ex:
         full = dict(zip(todo, ex.map(lambda t: R.px_track(tok, t), todo)))
+    full = {t: r for t, r in full.items() if r}
     near = set(R.CFG["near_cities"])
     late, nopick = [], []
     today = R.NOW.date()
     for t in todo:
-        r = full.get(t) or first[t]
+        r = full.get(t) or first.get(t)
+        if not r:
+            continue
         if r["st"] not in OPEN:
             continue
         city = R.ALIAS.get(R.norm_city(r.get("pcity")), R.norm_city(r.get("pcity")))
